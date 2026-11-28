@@ -24,3 +24,7 @@
 # Audio & Media plugins
 -keep class com.ryanheise.** { *; }
 -dontwarn com.ryanheise.**
+
+# CRITICAL: Keep native Quran activities, models, views, and helpers safe from R8 shrinking
+-keep class quran.hb.com.quran.** { *; }
+-keepclassmembers class quran.hb.com.quran.** { *; }

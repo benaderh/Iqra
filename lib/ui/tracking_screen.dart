@@ -91,7 +91,10 @@ class _TrackingScreenState extends State<TrackingScreen>
     ]);
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.addObserver(this);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: [SystemUiOverlay.bottom],
+      );
       unawaited(QuranImageService.ensurePermission().then((granted) {
         if (granted && mounted) {
           setState(() {});
@@ -149,7 +152,10 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (!isDesktop) {
       if (state == AppLifecycleState.resumed) {
         // Re-assert immersive sticky fullscreen mode whenever app regains focus or is resumed
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: [SystemUiOverlay.bottom],
+      );
       } else if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.inactive ||
           state == AppLifecycleState.hidden) {

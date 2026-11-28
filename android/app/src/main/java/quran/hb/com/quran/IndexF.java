@@ -300,7 +300,7 @@ public class IndexF extends Activity {
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
 			try {
 				WindowManager.LayoutParams lp = getWindow().getAttributes();
-				lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+				lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
 				getWindow().setAttributes(lp);
 			} catch (Exception ignored) {}
 		}
@@ -330,11 +330,9 @@ public class IndexF extends Activity {
 
 	@Override
 	public void onBackPressed() {
-		if (isTaskRoot()) {
-            Intent intent = new Intent(this, QMain.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
-        }
+		Intent intent = new Intent(this, QMain.class);
+		intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+		startActivity(intent);
 		finish();
 	}
 

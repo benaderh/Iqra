@@ -104,7 +104,10 @@ void main() async {
             systemNavigationBarColor: Colors.transparent,
           ),
         );
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: [SystemUiOverlay.bottom],
+        );
       }
 
       await AppState.instance.load();
@@ -307,6 +310,8 @@ class _OrchestratorState extends State<_Orchestrator>
   int _prewarmEpoch = 0;
   DateTime? _maglisSoloSince;
   bool _hasAttachedMaglisBroadcast = false;
+  int _consecutiveSilenceChunks = 0;
+  bool _speechDetectedInSession = false;
 
   void _cancelEnginePrewarm() {
     _prewarmEpoch++;
@@ -983,13 +988,52 @@ class _OrchestratorState extends State<_Orchestrator>
   }
 
   Future<void> _startAudioRecordingStream() async {
+    _consecutiveSilenceChunks = 0;
+    _speechDetectedInSession = false;
     try {
       await _audio.start(
         onChunk: (chunk, isFinal) {
           // Software mute: drop mic frames while verse audio is playing or recording is inactive
           // so the AI model never hears the phone speaker or accepts input!
           if (QuranAudioService.instance.isPlaying || !_isRecording) return;
-          _ctrl?.feed(chunk, isFinal: isFinal);
+
+          // Check amplitude for speech vs silence
+          double maxAmp = 0.0;
+          for (int i = 0; i < chunk.length; i++) {
+            final a = chunk[i].abs();
+            if (a > maxAmp) maxAmp = a;
+          }
+          final bool isSilence = maxAmp < 0.025;
+
+          if (!isSilence) {
+            _speechDetectedInSession = true;
+            _consecutiveSilenceChunks = 0;
+            _ctrl?.feed(chunk, isFinal: false);
+          } else {
+            _ctrl?.feed(chunk, isFinal: false);
+            if (_speechDetectedInSession) {
+              _consecutiveSilenceChunks++;
+              // After ~480-960ms of silence following speech
+              if (_consecutiveSilenceChunks == 1 || _consecutiveSilenceChunks == 2) {
+                _ctrl?.feed(Float32List(0), isFinal: true);
+                _ctrl?.onRecitationEndpoint();
+
+                // Check if current ayah was the last ayah of the surah and is now finished
+                if (_ctrl != null && !_isAutoAdvancingSurah) {
+                  final (int currentSurah, int? currentAyah) = _ctrl!.recitationCoordinate;
+                  if (currentSurah > 0 && currentSurah < QuranMetadata.maxSurah && currentAyah != null) {
+                    final bool isLastAyah = QuranMetadata.isLastAyahInSurah(currentSurah, currentAyah);
+                    final bool isSurahDone = _ctrl!.isSurahFinished(currentSurah) ||
+                        _ctrl!.completedAyahsFor(currentSurah).contains(currentAyah) ||
+                        (isLastAyah && _ctrl!.isAyahFinished(currentSurah, currentAyah));
+                    if (isSurahDone) {
+                      _advanceRecitationToNextSurah(currentSurah);
+                    }
+                  }
+                }
+              }
+            }
+          }
         },
       );
     } catch (e) {

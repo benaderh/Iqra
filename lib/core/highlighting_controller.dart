@@ -405,6 +405,23 @@ class HighlightingController extends rq.HighlightingController {
           if (cleanTrans.contains(lastWordClean)) {
             _store.markGreen(surah, ayah, lastWordIdx);
           }
+        } else {
+          // If the reciter paused/stopped speaking at the end of the ayah:
+          // Check if previous words in the ayah were successfully read/green
+          bool prevWordsRead = true;
+          for (int w = 0; w < lastWordIdx; w++) {
+            if (_store.getWordStatus(surah, ayah, w) == 0) {
+              prevWordsRead = false;
+              break;
+            }
+          }
+          if (prevWordsRead) {
+            if (super.isWordRed(ayah, lastWordIdx, surah: surah)) {
+              _store.markRed(surah, ayah, lastWordIdx);
+            } else {
+              _store.markGreen(surah, ayah, lastWordIdx);
+            }
+          }
         }
       }
 
