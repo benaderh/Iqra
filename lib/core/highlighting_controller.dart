@@ -418,7 +418,7 @@ class HighlightingController extends rq.HighlightingController {
       }
       if (allRead) {
         _store.markAyahCompleted(surah, ayah);
-        final int totalAyahs = QuranMetadata.getVerseCount(surah);
+        final int totalAyahs = QuranMetadata.getAyahCount(surah);
         if (ayah < totalAyahs && activeAyah.value == ayah) {
           activeAyah.value = ayah + 1;
         }
