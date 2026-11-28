@@ -6,6 +6,21 @@
     android:gravity="center"
     android:orientation="vertical">
 
+    <quran.hb.com.quran.NoSwipeViewPager
+        android:id="@+id/vPager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+    />
+
+    <!-- Vue PDF continue pour le mode paysage -->
+    <quran.hb.com.quran.ContinuousPageView
+        android:id="@+id/continuousView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+    />
+
     <LinearLayout
         android:id="@+id/ll1"
         android:layout_width="match_parent"
@@ -378,25 +393,6 @@
             android:onClick="true" />
 
     </LinearLayout>
-
-    <quran.hb.com.quran.NoSwipeViewPager
-        android:id="@+id/vPager"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_below="@+id/ll1"
-        android:layout_above="@+id/ll2"
-        android:layout_gravity="center"
-    />
-
-    <!-- Vue PDF continue pour le mode paysage -->
-    <quran.hb.com.quran.ContinuousPageView
-        android:id="@+id/continuousView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_below="@+id/ll1"
-        android:layout_above="@+id/ll2"
-        android:visibility="gone"
-    />
 
     <TextView
         android:id="@+id/cadre"

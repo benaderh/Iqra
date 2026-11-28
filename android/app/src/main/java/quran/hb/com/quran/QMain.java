@@ -148,7 +148,6 @@ public class QMain extends Activity {
 		btnANb = (Button) findViewById(R.id.btnANb);
 		btnRetour = (Button) findViewById(R.id.btnRetour);
 		adjustBarsForCutout();
-		showBars();
 		//tv_img = (ImageView) findViewById(R.id.imgV);
 		ayaT = (TextView) findViewById(R.id.tv_aya);
 		tefcirT = (TextView) findViewById(R.id.tv_tefcir);
