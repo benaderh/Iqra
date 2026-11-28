@@ -43,12 +43,18 @@
                 android:layout_weight="1"
                 android:layout_marginLeft="8dp"
                 android:layout_marginRight="8dp"
-                android:hint="ابحث عن آية أو كلمة..."
-                android:textSize="18sp"
+                android:hint="اكتب هنا للبحث عن آية أو كلمة..."
+                android:gravity="right|center_vertical"
+                android:textDirection="rtl"
+                android:textAlignment="viewStart"
+                android:textSize="17sp"
                 android:textColor="#111111"
-                android:textColorHint="#757575"
+                android:textColorHint="#616161"
+                android:textCursorDrawable="@null"
                 android:background="@null"
                 android:singleLine="true"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
                 android:imeOptions="actionSearch" />
 
             <TextView

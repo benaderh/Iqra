@@ -148,6 +148,7 @@ public class QMain extends Activity {
 		btnANb = (Button) findViewById(R.id.btnANb);
 		btnRetour = (Button) findViewById(R.id.btnRetour);
 		adjustBarsForCutout();
+		showBars();
 		//tv_img = (ImageView) findViewById(R.id.imgV);
 		ayaT = (TextView) findViewById(R.id.tv_aya);
 		tefcirT = (TextView) findViewById(R.id.tv_tefcir);
@@ -1046,19 +1047,7 @@ public class QMain extends Activity {
 
 							//if (bar == 0 && curQ.getInt(0)>0 && curQ.getInt(0)<605) {
 							if (bar == 0 && curQ.getInt(0) > 0 && curQ.getInt(0) < 605) {
-								//if (bar == 0) {
-								//tvB.setVisibility(View.VISIBLE);
-								btnJ.setVisibility(View.VISIBLE);
-								btnP.setVisibility(View.VISIBLE);
-								btnS.setVisibility(View.VISIBLE);
-								if (btnMic != null) btnMic.setVisibility(View.VISIBLE);
-								btnM.setVisibility(View.VISIBLE);
-								btnA.setVisibility(View.VISIBLE);
-								btnT.setVisibility(View.VISIBLE);
-								btnH.setVisibility(View.VISIBLE);
-								btnW.setVisibility(View.VISIBLE);
-								btnF.setVisibility(View.VISIBLE);
-								bar = 1;
+								showBars();
 
 								// retrieve the stored coordinates
 								float x = startX;//lastTouchDownXY[0];
@@ -1218,22 +1207,7 @@ public class QMain extends Activity {
 								}
 
 							} else {
-								//tvB.setVisibility(View.GONE);
-								btnJ.setVisibility(View.GONE);
-								btnP.setVisibility(View.GONE);
-								btnS.setVisibility(View.GONE);
-								if (btnMic != null) btnMic.setVisibility(View.GONE);
-								btnM.setVisibility(View.GONE);
-								btnAbout.setVisibility(View.GONE);
-								btnA.setVisibility(View.GONE);
-								btnT.setVisibility(View.GONE);
-								btnH.setVisibility(View.GONE);
-								btnW.setVisibility(View.GONE);
-								btnF.setVisibility(View.GONE);
-								//cadre.setVisibility(View.GONE);
-								bar = 0;
-
-
+								hideBars();
 							}
 							ll21.setVisibility(View.GONE);
 							ll22.setVisibility(View.GONE);
@@ -1554,24 +1528,51 @@ public class QMain extends Activity {
 	private void adjustBarsForCutout() {
 		final View ll1 = findViewById(R.id.ll1);
 		final View ll2 = findViewById(R.id.ll2);
-		float density = getResources().getDisplayMetrics().density;
-		int margin = Math.round(6 * density);
-		int sideMargin = Math.round(12 * density);
 
 		if (ll1 != null && ll1.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
 			RelativeLayout.LayoutParams lp1 = (RelativeLayout.LayoutParams) ll1.getLayoutParams();
-			lp1.topMargin = margin;
-			lp1.leftMargin = sideMargin;
-			lp1.rightMargin = sideMargin;
+			lp1.topMargin = 0;
+			lp1.leftMargin = 0;
+			lp1.rightMargin = 0;
 			ll1.setLayoutParams(lp1);
 		}
 		if (ll2 != null && ll2.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
 			RelativeLayout.LayoutParams lp2 = (RelativeLayout.LayoutParams) ll2.getLayoutParams();
-			lp2.bottomMargin = margin;
-			lp2.leftMargin = sideMargin;
-			lp2.rightMargin = sideMargin;
+			lp2.bottomMargin = 0;
+			lp2.leftMargin = 0;
+			lp2.rightMargin = 0;
 			ll2.setLayoutParams(lp2);
 		}
+	}
+
+	private void showBars() {
+		if (btnJ != null) btnJ.setVisibility(View.VISIBLE);
+		if (btnP != null) btnP.setVisibility(View.VISIBLE);
+		if (btnS != null) btnS.setVisibility(View.VISIBLE);
+		if (btnMic != null) btnMic.setVisibility(View.VISIBLE);
+		if (btnM != null) btnM.setVisibility(View.VISIBLE);
+		if (btnAbout != null) btnAbout.setVisibility(View.VISIBLE);
+		if (btnA != null) btnA.setVisibility(View.VISIBLE);
+		if (btnT != null) btnT.setVisibility(View.VISIBLE);
+		if (btnH != null) btnH.setVisibility(View.VISIBLE);
+		if (btnW != null) btnW.setVisibility(View.VISIBLE);
+		if (btnF != null) btnF.setVisibility(View.VISIBLE);
+		bar = 1;
+	}
+
+	private void hideBars() {
+		if (btnJ != null) btnJ.setVisibility(View.GONE);
+		if (btnP != null) btnP.setVisibility(View.GONE);
+		if (btnS != null) btnS.setVisibility(View.GONE);
+		if (btnMic != null) btnMic.setVisibility(View.GONE);
+		if (btnM != null) btnM.setVisibility(View.GONE);
+		if (btnAbout != null) btnAbout.setVisibility(View.GONE);
+		if (btnA != null) btnA.setVisibility(View.GONE);
+		if (btnT != null) btnT.setVisibility(View.GONE);
+		if (btnH != null) btnH.setVisibility(View.GONE);
+		if (btnW != null) btnW.setVisibility(View.GONE);
+		if (btnF != null) btnF.setVisibility(View.GONE);
+		bar = 0;
 	}
 
 	private void applyFullscreen() {

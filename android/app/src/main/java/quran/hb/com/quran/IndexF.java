@@ -64,6 +64,9 @@ public class IndexF extends Activity {
 		userList = (ListView) findViewById(R.id.lv_search);
 		inputSearch = (EditText) findViewById(R.id.inputSearch);
 		search_tv = (TextView) findViewById(R.id.search_textView_resultsCount);
+		if (inputSearch != null) {
+			inputSearch.requestFocus();
+		}
 		//userList.smoothScrollToPosition(40);
 		//TextView textView = new TextView(context);
 		//textView.setText("Hello. I'm a header view");
