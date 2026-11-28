@@ -95,33 +95,37 @@ public class IndexF_Connector extends ArrayAdapter<IndexF_Variables> {
 
     }
 
+    private static String normalizeArabic(String text) {
+        if (text == null) return "";
+        String s = text.replaceAll("[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]", "");
+        s = s.replaceAll("[إأآٱ]", "ا");
+        s = s.replaceAll("ى", "ي");
+        s = s.replaceAll("ة", "ه");
+        return s.trim().toLowerCase();
+    }
+
     private class SubjectDataFilter extends Filter {
 
         @Override
         protected FilterResults performFiltering(CharSequence charSequence) {
-
-            charSequence = charSequence.toString().toLowerCase();
-
             FilterResults filterResults = new FilterResults();
 
-            if (charSequence != null && charSequence.toString().length() > 0) {
-
+            if (charSequence != null && charSequence.toString().trim().length() > 0) {
+                String query = normalizeArabic(charSequence.toString());
                 ArrayList<IndexF_Variables> arrayList1 = new ArrayList<IndexF_Variables>();
 
                 for (int i = 0, l = MainList.size(); i < l; i++) {
                     IndexF_Variables subject = MainList.get(i);
-
-                    if (subject.toString().toLowerCase().contains(charSequence))
-
+                    String text = normalizeArabic(subject.toString());
+                    if (text.contains(query)) {
                         arrayList1.add(subject);
+                    }
                 }
                 filterResults.count = arrayList1.size();
-
                 filterResults.values = arrayList1;
             } else {
                 synchronized (this) {
                     filterResults.values = MainList;
-
                     filterResults.count = MainList.size();
                 }
             }

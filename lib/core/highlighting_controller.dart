@@ -353,11 +353,88 @@ class HighlightingController extends rq.HighlightingController {
         _store.markRed(surah, ayah, w0);
       } else if (super.isWordNeutral(ayah, w0, surah: surah)) {
         _store.markNeutral(surah, ayah, w0);
+      } else if (super.completedAyahsFor(surah).contains(ayah)) {
+        _store.markGreen(surah, ayah, w0);
       } else {
         // Sequential recitation: words after the first unspoken word cannot be spoken yet.
         break;
       }
     }
+  }
+
+  static String _cleanArabicEndpoint(String text) {
+    var s = text.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
+    s = s.replaceAll(RegExp(r'[أإآٱ]'), 'ا');
+    s = s.replaceAll('ى', 'ي');
+    s = s.replaceAll('ة', 'ه');
+    return s.trim();
+  }
+
+  /// Evaluates pending words at an audio endpoint/pause so the end of an ayah
+  /// immediately updates to green (correct) or red (error) when speech pauses.
+  void onRecitationEndpoint({String? transcribedText}) {
+    if (super.state != rq.TrackerState.tracking) return;
+    if (isAudioActive || isRemoteReciting || _isRetargeting) return;
+    final int? ayah = activeAyah.value;
+    if (ayah == null) return;
+    final int surah = targetSurah;
+    if (surah == 0) return;
+
+    _ingestEngineState();
+
+    final verse = repository.getVerse(surah, ayah);
+    if (verse != null && verse.uthmaniWords.isNotEmpty) {
+      final int lastWordIdx = verse.uthmaniWords.length - 1;
+      final int lastWordStatus = _store.getWordStatus(surah, ayah, lastWordIdx);
+
+      if (lastWordStatus == 0) {
+        if (super.isWordGreen(ayah, lastWordIdx, surah: surah)) {
+          _store.markGreen(surah, ayah, lastWordIdx);
+        } else if (super.isWordYellow(ayah, lastWordIdx, surah: surah)) {
+          _store.markYellow(
+            surah,
+            ayah,
+            lastWordIdx,
+            super.getWordErrors(ayah, lastWordIdx, surah: surah),
+          );
+        } else if (super.isWordRed(ayah, lastWordIdx, surah: surah)) {
+          _store.markRed(surah, ayah, lastWordIdx);
+        } else if (transcribedText != null && transcribedText.isNotEmpty) {
+          final cleanTrans = _cleanArabicEndpoint(transcribedText);
+          final lastWordClean = _cleanArabicEndpoint(verse.uthmaniWords[lastWordIdx]);
+          if (cleanTrans.contains(lastWordClean)) {
+            _store.markGreen(surah, ayah, lastWordIdx);
+          }
+        }
+      }
+
+      // Check if all words of this ayah now have verdicts
+      bool allRead = true;
+      for (int w = 0; w <= lastWordIdx; w++) {
+        if (_store.getWordStatus(surah, ayah, w) == 0) {
+          allRead = false;
+          break;
+        }
+      }
+      if (allRead) {
+        _store.markAyahCompleted(surah, ayah);
+        final int totalAyahs = QuranMetadata.getVerseCount(surah);
+        if (ayah < totalAyahs && activeAyah.value == ayah) {
+          activeAyah.value = ayah + 1;
+        }
+      }
+    }
+
+    notifyListeners();
+  }
+
+  /// Checks whether all words in [ayah] of [surah] have been completed or read.
+  bool isAyahFinished(int surah, int ayah) {
+    if (completedAyahsFor(surah).contains(ayah)) return true;
+    final verse = repository.getVerse(surah, ayah);
+    if (verse == null || verse.uthmaniWords.isEmpty) return false;
+    final int lastWordIdx = verse.uthmaniWords.length - 1;
+    return isWordRead(ayah, lastWordIdx, surah: surah);
   }
 
   /// The active source driving highlighting/progress.

@@ -1,74 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-    <LinearLayout
-        android:orientation="vertical"
-        android:id="@+id/search_linearLayout_search"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F8F9FA">
 
+    <!-- Search Header Bar -->
+    <LinearLayout
+        android:id="@+id/search_linearLayout_search"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_alignParentTop="true">
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp"
+        android:background="#ECEFF1">
 
-            <EditText
+        <!-- Search Box Container -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_search_box"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp">
 
-                android:id="@+id/inputSearch"
-
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:hint="بـحـث ..."
-                android:textSize="25dp"
-                android:paddingLeft="10dp"
-                android:paddingTop="10dp"
-                android:paddingRight="10dp"
-                android:paddingBottom="10dp"
-                android:layout_toRightOf="@+id/search_imageView_search"
-                android:layout_alignParentRight="true"
-                android:layout_centerVertical="true" />
             <ImageView
                 android:id="@+id/search_imageView_search"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:src="@drawable/icon_search_black"
-                android:layout_alignParentLeft="true"
+                android:contentDescription="Search Icon" />
 
-                android:layout_width="80dp"
-                android:layout_height="wrap_content"
-                android:layout_alignBottom="@+id/inputSearch" />
+            <EditText
+                android:id="@+id/inputSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="8dp"
+                android:hint="ابحث عن آية أو كلمة..."
+                android:textSize="18sp"
+                android:textColor="#111111"
+                android:textColorHint="#757575"
+                android:background="@null"
+                android:singleLine="true"
+                android:imeOptions="actionSearch" />
 
             <TextView
-
-
                 android:id="@+id/search_textView_resultsCount"
-
-                android:layout_width="80dp"
-                android:layout_height="50dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="32dp"
                 android:gravity="center"
-                android:textSize="25dp"
+                android:textSize="16sp"
                 android:textStyle="bold"
-                android:textColor="#d9270f"
-                />
-        </RelativeLayout>
+                android:textColor="#D32F2F" />
+
+        </LinearLayout>
+
     </LinearLayout>
 
-    <LinearLayout
-        android:orientation="horizontal"
+    <View
         android:id="@+id/search_linearLayout_separator"
-
         android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#CFD8DC" />
 
-        android:layout_below="@+id/search_linearLayout_search"
-        android:layout_centerHorizontal="true"
-        android:layout_height="wrap_content" />
     <ListView
         android:id="@+id/lv_search"
-
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="#E0E0E0"
+        android:dividerHeight="1dp"
+        android:fastScrollEnabled="true"
+        android:cacheColorHint="#00000000" />
 
-
-        android:layout_below="@+id/search_linearLayout_separator"
-        android:layout_alignParentBottom="true" />
-</RelativeLayout>
+</LinearLayout>

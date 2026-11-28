@@ -553,7 +553,6 @@ public class QMain extends Activity {
 				SQLdb.execSQL("UPDATE tb_indice SET soraIndex = " + soraI + ", ayaIndex = " + ayaI + "" );
 				//SQLdb.execSQL("UPDATE tb_indice SET soraIndex = " + soraI + "" );
 				SQLdb.execSQL("UPDATE tb_indice SET ayaIndex = " + ayaI + "" );
-				finish();
 				Intent intent = new
 						Intent(QMain.this, Tefcir.class);
 				startActivity(intent);
@@ -692,8 +691,6 @@ public class QMain extends Activity {
 		btnAbout.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "حول", Toast.LENGTH_SHORT).show();
-				finish();
 				Intent intent = new
 						Intent(QMain.this, About.class);
 				startActivity(intent);
@@ -754,8 +751,6 @@ public class QMain extends Activity {
 		btnS.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "You clicked on OK", Toast.LENGTH_SHORT).show();
-				finish();
 				Intent intent = new
 						Intent(QMain.this, IndexS.class);
 				startActivity(intent);
@@ -767,13 +762,9 @@ public class QMain extends Activity {
 		btnP.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "You clicked on OK", Toast.LENGTH_SHORT).show();
-				//case R.id.menu_modif_d:
-				finish();
 				Intent intent = new
 						Intent(QMain.this, IndexP.class);
 				startActivity(intent);
-
 
 			}
 		});
@@ -782,12 +773,9 @@ public class QMain extends Activity {
 		btnJ.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "You clicked on OK", Toast.LENGTH_SHORT).show();
-				finish();
 				Intent intent = new
 						Intent(QMain.this, IndexJ.class);
 				startActivity(intent);
-
 
 			}
 		});
@@ -796,13 +784,9 @@ public class QMain extends Activity {
 		btnF.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "You clicked on OK", Toast.LENGTH_SHORT).show();
-				finish();
 				Intent intent = new
 						Intent(QMain.this, IndexF.class);
-				        //Intent(QMain.this, SearchSQLiteActivity.class);
 				startActivity(intent);
-
 
 			}
 		});
@@ -1294,7 +1278,6 @@ public class QMain extends Activity {
 		@Override
 		public void onLongPress() {
 			if (lastP > 0 && lastP < 605) {
-				finish();
 				Intent intent = new Intent(QMain.this, LandMark.class);
 				startActivity(intent);
 			}
@@ -1571,60 +1554,46 @@ public class QMain extends Activity {
 	private void adjustBarsForCutout() {
 		final View ll1 = findViewById(R.id.ll1);
 		final View ll2 = findViewById(R.id.ll2);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-			getWindow().getDecorView().setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-				@Override
-				public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-					android.view.DisplayCutout cutout = insets.getDisplayCutout();
-					int topInset = cutout != null ? cutout.getSafeInsetTop() : 0;
-					int bottomInset = cutout != null ? cutout.getSafeInsetBottom() : 0;
-					int leftInset = cutout != null ? cutout.getSafeInsetLeft() : 0;
-					int rightInset = cutout != null ? cutout.getSafeInsetRight() : 0;
+		float density = getResources().getDisplayMetrics().density;
+		int margin = Math.round(6 * density);
+		int sideMargin = Math.round(12 * density);
 
-					float density = getResources().getDisplayMetrics().density;
-					int minTop = Math.round(28 * density);
-					int minBottom = Math.round(28 * density);
-					int minSide = Math.round(12 * density);
-
-					int topMargin = Math.max(topInset + 4, minTop);
-					int bottomMargin = Math.max(bottomInset + 4, minBottom);
-					int sideMargin = Math.max(Math.max(leftInset, rightInset), minSide);
-
-					if (ll1 != null && ll1.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
-						RelativeLayout.LayoutParams lp1 = (RelativeLayout.LayoutParams) ll1.getLayoutParams();
-						lp1.topMargin = topMargin;
-						lp1.leftMargin = sideMargin;
-						lp1.rightMargin = sideMargin;
-						ll1.setLayoutParams(lp1);
-					}
-					if (ll2 != null && ll2.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
-						RelativeLayout.LayoutParams lp2 = (RelativeLayout.LayoutParams) ll2.getLayoutParams();
-						lp2.bottomMargin = bottomMargin;
-						lp2.leftMargin = sideMargin;
-						lp2.rightMargin = sideMargin;
-						ll2.setLayoutParams(lp2);
-					}
-					return insets;
-				}
-			});
+		if (ll1 != null && ll1.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
+			RelativeLayout.LayoutParams lp1 = (RelativeLayout.LayoutParams) ll1.getLayoutParams();
+			lp1.topMargin = margin;
+			lp1.leftMargin = sideMargin;
+			lp1.rightMargin = sideMargin;
+			ll1.setLayoutParams(lp1);
+		}
+		if (ll2 != null && ll2.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
+			RelativeLayout.LayoutParams lp2 = (RelativeLayout.LayoutParams) ll2.getLayoutParams();
+			lp2.bottomMargin = margin;
+			lp2.leftMargin = sideMargin;
+			lp2.rightMargin = sideMargin;
+			ll2.setLayoutParams(lp2);
 		}
 	}
 
 	private void applyFullscreen() {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+			try {
+				WindowManager.LayoutParams lp = getWindow().getAttributes();
+				lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+				getWindow().setAttributes(lp);
+			} catch (Exception ignored) {}
+		}
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
 			WindowInsetsController controller = getWindow().getInsetsController();
 			if (controller != null) {
-				controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-				controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+				controller.hide(WindowInsets.Type.statusBars());
+				controller.show(WindowInsets.Type.navigationBars());
 			}
 		} else {
+			getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+			getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
 			getWindow().getDecorView().setSystemUiVisibility(
-				View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-				| View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-				| View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-				| View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-				| View.SYSTEM_UI_FLAG_FULLSCREEN
-				| View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+				View.SYSTEM_UI_FLAG_FULLSCREEN
+				| View.SYSTEM_UI_FLAG_LAYOUT_STABLE
 			);
 		}
 	}
@@ -1656,10 +1625,57 @@ public class QMain extends Activity {
 	}
 
 	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		if (intent != null) {
+			int targetPage = intent.getIntExtra("page", -1);
+			if (targetPage > 0 && targetPage <= 604) {
+				updateToPage(targetPage);
+				if (isLandscape()) {
+					if (continuousView != null) {
+						continuousView.scrollToIndex(targetPage, false);
+					}
+				} else {
+					if (viewPager != null) {
+						viewPager.setCurrentItem(608 - targetPage, false);
+					}
+				}
+			}
+		}
+	}
+
+	private void checkAndUpdateFromDatabase() {
+		try {
+			if (db != null) {
+				db.opendatabase();
+				Cursor curI = db.inrawQuery("SELECT * FROM tb_indice", null);
+				if (curI != null && curI.moveToFirst()) {
+					int newP = curI.getInt(0);
+					curI.close();
+					if (newP > 0 && newP <= 604 && newP != lastP) {
+						updateToPage(newP);
+						if (isLandscape()) {
+							if (continuousView != null) {
+								continuousView.scrollToIndex(newP, false);
+							}
+						} else {
+							if (viewPager != null) {
+								viewPager.setCurrentItem(608 - newP, false);
+							}
+						}
+					}
+				}
+			}
+		} catch (Exception ignored) {}
+	}
+
+	@Override
 	protected void onResume() {
 		super.onResume();
 		applyFullscreen();
 		updateScreenDimensions();
+		checkAndUpdateFromDatabase();
 	}
 
 	@Override

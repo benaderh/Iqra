@@ -458,7 +458,11 @@ class _OrchestratorState extends State<_Orchestrator>
           }
         });
       } else if (_isRecording && _ctrl != null && mounted) {
-        _handleLiveRecitationTranscription(res.text);
+        if (res.isFinal) {
+          _ctrl?.feed(Float32List(0), isFinal: true);
+          _ctrl?.onRecitationEndpoint(transcribedText: res.text);
+        }
+        _handleLiveRecitationTranscription(res.text, isFinal: res.isFinal);
       }
     });
 
@@ -515,7 +519,7 @@ class _OrchestratorState extends State<_Orchestrator>
     return s.trim();
   }
 
-  void _handleLiveRecitationTranscription(String rawText) {
+  void _handleLiveRecitationTranscription(String rawText, {bool isFinal = false}) {
     if (!_isRecording || _ctrl == null || _isAutoAdvancingSurah) return;
     final (int currentSurah, int? currentAyah) = _ctrl!.recitationCoordinate;
     if (currentSurah <= 0 || currentSurah >= QuranMetadata.maxSurah) return;
@@ -538,11 +542,30 @@ class _OrchestratorState extends State<_Orchestrator>
     // 2. If at the end of the current surah:
     final bool isLastAyah = QuranMetadata.isLastAyahInSurah(currentSurah, currentAyah);
     final bool isSurahDone = _ctrl!.isSurahFinished(currentSurah) ||
-        _ctrl!.completedAyahsFor(currentSurah).contains(currentAyah);
+        _ctrl!.completedAyahsFor(currentSurah).contains(currentAyah) ||
+        (isLastAyah && _ctrl!.isAyahFinished(currentSurah, currentAyah));
 
-    if (isLastAyah || isSurahDone) {
-      if (hasBasmala || (isSurahDone && cleanText.isNotEmpty)) {
+    if (isSurahDone) {
+      _advanceRecitationToNextSurah(currentSurah);
+      return;
+    }
+
+    if (isLastAyah) {
+      if (hasBasmala || (isFinal && _ctrl!.isAyahFinished(currentSurah, currentAyah))) {
         _advanceRecitationToNextSurah(currentSurah);
+        return;
+      }
+
+      // Check if reciter started reciting words of the next surah
+      if (currentSurah < QuranMetadata.maxSurah) {
+        final nextVerse = _repo?.getVerse(currentSurah + 1, 1);
+        if (nextVerse != null && nextVerse.uthmaniWords.isNotEmpty) {
+          final nextStart = _cleanArabicForBasmala(nextVerse.uthmaniWords.take(2).join(' '));
+          if (nextStart.isNotEmpty && cleanText.contains(nextStart)) {
+            _advanceRecitationToNextSurah(currentSurah);
+            return;
+          }
+        }
       }
     }
   }

@@ -494,7 +494,8 @@ class _MushafViewState extends State<MushafView>
         QuranMetadata.isLastAyahInSurah(activeSurah, activeAyah);
     final bool isLastAyahOfSurahCompleted = isOnLastAyahOfSurah &&
         (ctrl.completedAyahsFor(activeSurah).contains(activeAyah) ||
-            ctrl.isSurahFinished(activeSurah));
+            ctrl.isSurahFinished(activeSurah) ||
+            ctrl.isAyahFinished(activeSurah, activeAyah));
 
     if (isOnLastAyahOfSurah && isLastAyahOfSurahCompleted) {
       if (activeSurah < QuranMetadata.maxSurah &&
