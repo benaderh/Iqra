@@ -21,42 +21,36 @@
         android:visibility="gone"
     />
 
+
+
     <LinearLayout
         android:id="@+id/ll1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_alignParentTop="true"
-        android:layout_marginTop="0dp"
-        android:layout_marginLeft="0dp"
-        android:layout_marginRight="0dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp">
+        android:layout_alignParentTop="true">
 
         <Button
             android:id="@+id/btnF"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_weight="1.1"
+            android:layout_height="30dp"
+            android:layout_weight="0.5"
             android:background="#1d0606"
             android:textColor="#ffffff"
-            android:textSize="14sp"
-            android:text="بحث"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true"
+
             android:drawableLeft="@android:drawable/ic_menu_search" />
 
        <Button
             android:id="@+id/btnW"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="2dp"
+            android:layout_height="30dp"
             android:text="ورش"
             android:layout_weight="1"
             android:background="#1d0606"
             android:textColor="#aea7a7"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -64,14 +58,12 @@
         <Button
             android:id="@+id/btnH"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="2dp"
+            android:layout_height="30dp"
             android:text="حفص"
             android:textStyle="bold"
             android:layout_weight="1"
             android:background="#1d0606"
             android:textColor="#ffffff"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -79,13 +71,11 @@
         <Button
             android:id="@+id/btnT"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="2dp"
+            android:layout_height="30dp"
             android:text="تفسير"
             android:background="#1d0606"
             android:layout_weight="1"
             android:textColor="#ffffff"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -93,14 +83,12 @@
         <Button
             android:id="@+id/btnA"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="2dp"
-            android:text="تلاوة"
+            android:layout_height="30dp"
+            android:text="تلاة"
             android:background="#227e08"
             android:layout_weight="1"
             android:textColor="#ffffff"
             android:textStyle="bold"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -108,13 +96,11 @@
         <Button
             android:id="@+id/btnM"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="2dp"
+            android:layout_height="30dp"
             android:text="القائمة"
             android:background="#1d0606"
             android:layout_weight="1"
             android:textColor="#ffffff"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -330,22 +316,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_alignParentBottom="true"
-        android:layout_marginBottom="0dp"
-        android:layout_marginLeft="0dp"
-        android:layout_marginRight="0dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp">
+        android:layout_alignParentBottom="true">
 
         <Button
             android:id="@+id/btnS"
             android:layout_width="0dp"
             android:layout_weight="2"
-            android:layout_height="42dp"
+            android:layout_height="30dp"
             android:text="Sora"
             android:textColor="#ffffff"
             android:background="#1d0606"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
@@ -354,12 +334,12 @@
             android:id="@+id/btnMic"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="42dp"
-            android:layout_marginStart="3dp"
-            android:layout_marginEnd="3dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
             android:text="🎤"
             android:textColor="#ffffff"
-            android:textSize="20sp"
+            android:textSize="14sp"
             android:background="#1d0606"
             android:textAlignment="center"
             android:visibility="gone"
@@ -369,11 +349,11 @@
             android:id="@+id/btnP"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="42dp"
+            android:layout_height="30dp"
             android:text="Page"
             android:textColor="#ffffff"
+            android:layout_alignParentBottom="true"
             android:textAlignment="center"
-            android:textSize="14sp"
             android:background="#1d0606"
             android:visibility="gone"
             android:onClick="true" />
@@ -382,12 +362,10 @@
             android:id="@+id/btnJ"
             android:layout_width="0dp"
             android:layout_weight="3"
-            android:layout_height="42dp"
-            android:layout_marginStart="3dp"
+            android:layout_height="30dp"
             android:text="Jouz"
             android:textColor="#ffffff"
             android:background="#1d0606"
-            android:textSize="14sp"
             android:textAlignment="center"
             android:visibility="gone"
             android:onClick="true" />
