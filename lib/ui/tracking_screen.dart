@@ -564,11 +564,14 @@ class _TrackingScreenState extends State<TrackingScreen>
                         label: 'ورش',
                         textColor: const Color(0xFFAEA7A7),
                         onTap: () {
-                          AppState.instance.showCustomBanner(
-                            messageAr: 'حاليا غير موجود',
-                            messageEn: 'Currently not available',
-                            icon: Icons.info_outline,
-                            duration: const Duration(seconds: 2),
+                          AppState.instance.showBanner(
+                            const AppBannerInfo(
+                              id: 'warsh_notice',
+                              messageAr: 'حاليا غير موجود',
+                              messageEn: 'Currently not available',
+                              icon: Icons.info_outline,
+                              customDuration: Duration(seconds: 2),
+                            ),
                           );
                         },
                       ),
@@ -592,11 +595,14 @@ class _TrackingScreenState extends State<TrackingScreen>
                             await QuranAudioService.instance.stop();
                             setState(() {});
                           } else {
-                            AppState.instance.showCustomBanner(
-                              messageAr: 'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
-                              messageEn: 'Tap any word to listen (requires internet)',
-                              icon: Icons.volume_up,
-                              duration: const Duration(seconds: 3),
+                            AppState.instance.showBanner(
+                              const AppBannerInfo(
+                                id: 'listen_hint',
+                                messageAr: 'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
+                                messageEn: 'Tap any word to listen (requires internet)',
+                                icon: Icons.volume_up,
+                                customDuration: Duration(seconds: 3),
+                              ),
                             );
                           }
                         },

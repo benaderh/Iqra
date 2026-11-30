@@ -512,6 +512,25 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Dispatches a custom slide-up floating banner.
+  void showCustomBanner({
+    String id = 'custom_banner',
+    required String messageAr,
+    required String messageEn,
+    IconData icon = Icons.info_outline,
+    Duration? duration,
+    bool isWarning = false,
+  }) {
+    showBanner(AppBannerInfo(
+      id: id,
+      messageAr: messageAr,
+      messageEn: messageEn,
+      icon: icon,
+      customDuration: duration,
+      isWarning: isWarning,
+    ));
+  }
+
   /// Dismisses any currently visible modern banner.
   void dismissBanner() {
     _bannerTimer?.cancel();
