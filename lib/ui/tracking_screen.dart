@@ -93,7 +93,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       WidgetsBinding.instance.addObserver(this);
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
-        overlays: [SystemUiOverlay.bottom],
+        overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
       );
       unawaited(QuranImageService.ensurePermission().then((granted) {
         if (granted && mounted) {
@@ -154,7 +154,7 @@ class _TrackingScreenState extends State<TrackingScreen>
         // Re-assert immersive sticky fullscreen mode whenever app regains focus or is resumed
         SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
-        overlays: [SystemUiOverlay.bottom],
+        overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
       );
       } else if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.inactive ||
@@ -429,6 +429,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: DialogTokens.barrierColor,
       builder: (ctx) {
@@ -596,8 +597,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeOutCubic,
                       bottom: (!app.isMushafMode && isAutoScrolling)
-                          ? -90.0
-                          : ((_showBars || widget.isRecording) ? 0 : -90.0),
+                          ? -90.0 - bottom
+                          : ((_showBars || widget.isRecording) ? bottom : -90.0 - bottom),
                       left: 0,
                       right: 0,
                       child: AnimatedOpacity(

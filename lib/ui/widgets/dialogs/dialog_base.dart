@@ -710,19 +710,23 @@ class AppDialog extends StatelessWidget {
               backgroundColor: Colors.transparent,
               elevation: 0,
               insetPadding: DialogTokens.dialogInsetPadding,
-              child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: maxWidth,
-                  maxHeight: maxHeight ?? double.infinity,
+              child: SafeArea(
+                top: true,
+                bottom: true,
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: maxWidth,
+                    maxHeight: maxHeight ?? double.infinity,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
+                    border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
+                    boxShadow: DialogTokens.dialogShadow(isDark),
+                  ),
+                  padding: padding,
+                  child: dialogContent,
                 ),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
-                  border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
-                  boxShadow: DialogTokens.dialogShadow(isDark),
-                ),
-                padding: padding,
-                child: dialogContent,
               ),
             ),
           );
@@ -819,7 +823,8 @@ class AppBottomSheet extends StatelessWidget {
                 child: Material(
                   color: Colors.transparent,
                   child: SafeArea(
-                    top: false,
+                    top: true,
+                    bottom: true,
                     child: isFixed
                         ? Column(
                             children: [

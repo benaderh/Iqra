@@ -97,7 +97,7 @@ void main() async {
       }
 
       if (!PlatformCapabilities.isWeb) {
-        // Transparent system bars for immersive experience
+        // Transparent system bars with both status bar (below punch-hole) and navigation bar enabled
         SystemChrome.setSystemUIOverlayStyle(
           const SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
@@ -106,7 +106,7 @@ void main() async {
         );
         SystemChrome.setEnabledSystemUIMode(
           SystemUiMode.manual,
-          overlays: [SystemUiOverlay.bottom],
+          overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
         );
       }
 

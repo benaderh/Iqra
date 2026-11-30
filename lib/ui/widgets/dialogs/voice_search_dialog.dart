@@ -47,6 +47,7 @@ class VoiceSearchDialog extends StatefulWidget {
     showDialog(
       context: context,
       barrierDismissible: false,
+      useSafeArea: true,
       barrierColor: Colors.black.withValues(alpha: 0.55),
       builder: (_) => VoiceSearchDialog(
         onStop: onStop,
@@ -237,29 +238,33 @@ class _VoiceSearchDialogState extends State<VoiceSearchDialog>
         backgroundColor: Colors.transparent,
         elevation: 0,
         insetPadding: DialogTokens.dialogInsetPadding,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: 480,
-            maxHeight: size.height * 0.82,
-          ),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
-            border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
-            boxShadow: DialogTokens.dialogShadow(isDark),
-          ),
-          child: Directionality(
-            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-              child: widget.isLoading != null
-                  ? ValueListenableBuilder<bool>(
-                      valueListenable: widget.isLoading!,
-                      builder: (_, loading, __) => loading
-                          ? _buildLoadingState(c, isAr)
-                          : _buildContent(c, isAr),
-                    )
-                  : _buildContent(c, isAr),
+        child: SafeArea(
+          top: true,
+          bottom: true,
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: 480,
+              maxHeight: size.height * 0.82,
+            ),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(DialogTokens.dialogRadius),
+              border: Border.fromBorderSide(DialogTokens.borderSide(c, isDark)),
+              boxShadow: DialogTokens.dialogShadow(isDark),
+            ),
+            child: Directionality(
+              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+                child: widget.isLoading != null
+                    ? ValueListenableBuilder<bool>(
+                        valueListenable: widget.isLoading!,
+                        builder: (_, loading, __) => loading
+                            ? _buildLoadingState(c, isAr)
+                            : _buildContent(c, isAr),
+                      )
+                    : _buildContent(c, isAr),
+              ),
             ),
           ),
         ),
