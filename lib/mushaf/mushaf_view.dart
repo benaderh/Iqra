@@ -1296,23 +1296,23 @@ class _MushafViewState extends State<MushafView>
     }
     _lastOrientation = orientation;
 
+    final bool isBarsVisible = widget.showBars;
+    const double barHeight = 32.0;
+
     final double topPadding = isLandscape
         ? 0.0
-        : (safeTop > 0 ? safeTop : 0.0);
+        : (safeTop + (isBarsVisible ? barHeight : 0.0));
 
     final bool isSessionActive =
         widget.isRecording || MaglisController.instance.inSession;
 
-    final bool isBarsVisible = widget.showBars;
-    final double landscapeBottomDockHeight = isBarsVisible ? 54.0 : 0.0;
-
     final double pageLabelBottom = isLandscape
-        ? (safeBottom + (isBarsVisible ? 58.0 : 8.0))
-        : (isSessionActive ? (safeBottom + 27.0) : (safeBottom + 60.0));
+        ? (safeBottom + (isBarsVisible ? 38.0 : 8.0))
+        : (safeBottom + (isBarsVisible ? 38.0 : 8.0));
 
     final double bottomPadding = isLandscape
-        ? (safeBottom + landscapeBottomDockHeight)
-        : (safeBottom + 74.0);
+        ? (safeBottom + (isBarsVisible ? barHeight : 0.0))
+        : (safeBottom + (isBarsVisible ? barHeight : 0.0));
 
     return Directionality(
       textDirection: TextDirection.rtl,

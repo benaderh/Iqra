@@ -681,9 +681,13 @@ public class QMain extends Activity {
 		btnM.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				//Toast.makeText(getApplicationContext(), "القائمة", Toast.LENGTH_SHORT).show();
-				btnAbout.setVisibility(View.VISIBLE);
-
+				if (btnAbout != null) {
+					if (btnAbout.getVisibility() == View.VISIBLE) {
+						btnAbout.setVisibility(View.GONE);
+					} else {
+						btnAbout.setVisibility(View.VISIBLE);
+					}
+				}
 			}
 		});
 
@@ -691,6 +695,9 @@ public class QMain extends Activity {
 		btnAbout.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
+				if (btnAbout != null) {
+					btnAbout.setVisibility(View.GONE);
+				}
 				Intent intent = new
 						Intent(QMain.this, About.class);
 				startActivity(intent);
@@ -1550,7 +1557,7 @@ public class QMain extends Activity {
 		if (btnS != null) btnS.setVisibility(View.VISIBLE);
 		if (btnMic != null) btnMic.setVisibility(View.VISIBLE);
 		if (btnM != null) btnM.setVisibility(View.VISIBLE);
-		if (btnAbout != null) btnAbout.setVisibility(View.VISIBLE);
+		if (btnAbout != null) btnAbout.setVisibility(View.GONE);
 		if (btnA != null) btnA.setVisibility(View.VISIBLE);
 		if (btnT != null) btnT.setVisibility(View.VISIBLE);
 		if (btnH != null) btnH.setVisibility(View.VISIBLE);

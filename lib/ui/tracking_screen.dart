@@ -65,6 +65,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   final ValueNotifier<bool> _isAutoScrolling = ValueNotifier<bool>(false);
   late final ValueNotifier<int> _surahNotifier;
   bool _showBars = true;
+  bool _showAboutBtn = false;
   QuranRiwaya _riwaya = QuranRiwaya.hafs;
 
   AppBannerInfo? _lastBanner;
@@ -495,9 +496,179 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
+  void _showAboutDialog() async {
+    try {
+      const launchChannel = MethodChannel('com.recitequran.app/launch_params');
+      await launchChannel.invokeMethod('openAbout');
+    } catch (_) {
+      if (mounted) {
+        DialogService.showSettings(context);
+      }
+    }
+  }
+
   Widget _buildTopBar(ThemeColors c, AppState app, double topSafe) {
-    // Requirement 2: The top bar must be hidden in the recitation interface
-    return const SizedBox.shrink();
+    final bool isVisible = _showBars || widget.isRecording;
+
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      top: isVisible ? topSafe : -80.0,
+      left: 0,
+      right: 0,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: isVisible ? 1.0 : 0.0,
+        child: IgnorePointer(
+          ignoring: !isVisible,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 32.0,
+                color: const Color(0xFF1D0606),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    children: [
+                      // 1. Search (بحث صوتي)
+                      _buildTopBarItem(
+                        flex: 12,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.mic, color: Colors.white, size: 14),
+                            SizedBox(width: 2),
+                            Text(
+                              'بحث',
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                fontSize: 12.0,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                        tooltip: 'بحث صوتي',
+                        onTap: () {
+                          if (widget.isRecording) widget.onToggleRecord();
+                          widget.onVoiceSearchToggle();
+                        },
+                      ),
+                      _buildTopBarDivider(),
+                      // 2. Warsh (ورش)
+                      _buildTopBarItem(
+                        flex: 10,
+                        label: 'ورش',
+                        textColor: const Color(0xFFAEA7A7),
+                        onTap: () {
+                          AppState.instance.showCustomBanner(
+                            messageAr: 'حاليا غير موجود',
+                            messageEn: 'Currently not available',
+                            icon: Icons.info_outline,
+                            duration: const Duration(seconds: 2),
+                          );
+                        },
+                      ),
+                      _buildTopBarDivider(),
+                      // 3. Hafs (حفص)
+                      _buildTopBarItem(
+                        flex: 10,
+                        label: 'حفص',
+                        isSelected: true,
+                        textColor: Colors.white,
+                        onTap: () {},
+                      ),
+                      _buildTopBarDivider(),
+                      // 4. Listen (استماع)
+                      _buildTopBarItem(
+                        flex: 11,
+                        label: 'استماع',
+                        textColor: Colors.white,
+                        onTap: () async {
+                          if (QuranAudioService.instance.isPlaying) {
+                            await QuranAudioService.instance.stop();
+                            setState(() {});
+                          } else {
+                            AppState.instance.showCustomBanner(
+                              messageAr: 'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
+                              messageEn: 'Tap any word to listen (requires internet)',
+                              icon: Icons.volume_up,
+                              duration: const Duration(seconds: 3),
+                            );
+                          }
+                        },
+                      ),
+                      _buildTopBarDivider(),
+                      // 5. Reading / Hide words (قراءة / إخفاء الكلمات)
+                      _buildTopBarItem(
+                        flex: 14,
+                        label: app.isBlurMode ? 'إخفاء الكلمات' : 'قراءة',
+                        bgColor: app.isBlurMode ? const Color(0xFF227E08) : Colors.transparent,
+                        isSelected: true,
+                        textColor: Colors.white,
+                        onTap: () {
+                          app.toggleBlurMode();
+                          if (app.isBlurMode) {
+                            app.showBlurBanner(true);
+                          } else {
+                            app.dismissBanner();
+                          }
+                          setState(() {});
+                        },
+                      ),
+                      _buildTopBarDivider(),
+                      // 6. Menu (القائمة)
+                      _buildTopBarItem(
+                        flex: 11,
+                        label: 'القائمة',
+                        textColor: Colors.white,
+                        onTap: () {
+                          setState(() {
+                            _showAboutBtn = !_showAboutBtn;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_showAboutBtn)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 1.0),
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          _showAboutBtn = false;
+                        });
+                        _showAboutDialog();
+                      },
+                      child: Container(
+                        height: 30.0,
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        color: const Color(0xFF1D0606),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'حول',
+                          style: TextStyle(
+                            fontFamily: 'cairo',
+                            fontSize: 12.0,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildTopBarItem({
@@ -506,6 +677,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     Widget? child,
     bool isSelected = false,
     Color? bgColor,
+    Color? textColor,
     required VoidCallback onTap,
     String? tooltip,
   }) {
@@ -515,25 +687,153 @@ class _TrackingScreenState extends State<TrackingScreen>
         message: tooltip ?? label ?? '',
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(8.0),
           child: Container(
             height: double.infinity,
-            decoration: BoxDecoration(
-              color: bgColor ?? Colors.transparent,
-              borderRadius: BorderRadius.circular(8.0),
-            ),
+            color: bgColor ?? Colors.transparent,
             alignment: Alignment.center,
             child: child ??
                 Text(
                   label ?? '',
                   style: TextStyle(
                     fontFamily: 'cairo',
-                    fontSize: 12.5,
+                    fontSize: 12.0,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected ? Colors.white : const Color(0xFFAEA7A7),
+                    color: textColor ?? (isSelected ? Colors.white : const Color(0xFFAEA7A7)),
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBar(ThemeColors c, AppState app, double bottomSafe) {
+    final bool isVisible = _showBars || widget.isRecording;
+
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+      bottom: (!app.isMushafMode && _isAutoScrolling.value)
+          ? -90.0 - bottomSafe
+          : (isVisible ? bottomSafe : -90.0 - bottomSafe),
+      left: 0,
+      right: 0,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: (!app.isMushafMode && _isAutoScrolling.value)
+            ? 0.0
+            : (isVisible ? 1.0 : 0.0),
+        child: IgnorePointer(
+          ignoring: (!app.isMushafMode && _isAutoScrolling.value) || !isVisible,
+          child: AnimatedBuilder(
+            animation: _bottomBarListenable,
+            builder: (context, _) {
+              final effectiveSurah = _effectiveSurah;
+              final surahName =
+                  _getSurahName(effectiveSurah, app.isArabic);
+              final currentPage =
+                  app.currentMushafPage.value.clamp(1, 604);
+              final currentJuz =
+                  QuranPageUtils.getJuzForPage(currentPage);
+
+              return Container(
+                height: 32.0,
+                color: const Color(0xFF1D0606),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    children: [
+                      // 1. Sora (btnS)
+                      _buildBottomBarItem(
+                        flex: 2,
+                        label: surahName,
+                        onTap: _showSurahPicker,
+                      ),
+                      _buildTopBarDivider(),
+                      // 2. Return button (زر العودة - replacing btnMic)
+                      _buildBottomBarItem(
+                        flex: 1,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.arrow_back, color: Colors.white, size: 14),
+                            SizedBox(width: 2),
+                            Text(
+                              'عودة',
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                fontSize: 12.0,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                        onTap: () async {
+                          app.dismissBanner();
+                          try {
+                            const launchChannel =
+                                MethodChannel('com.recitequran.app/launch_params');
+                            await launchChannel.invokeMethod('exitRecitation', {
+                              'page': app.currentMushafPage.value,
+                            });
+                          } catch (_) {
+                            SystemNavigator.pop();
+                          }
+                        },
+                      ),
+                      _buildTopBarDivider(),
+                      // 3. Page (btnP)
+                      _buildBottomBarItem(
+                        flex: 1,
+                        label: '$currentPage',
+                        onTap: _showPagePicker,
+                      ),
+                      _buildTopBarDivider(),
+                      // 4. Jouz (btnJ)
+                      _buildBottomBarItem(
+                        flex: 3,
+                        label: 'الجزء $currentJuz',
+                        onTap: _showJuzPicker,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBarItem({
+    required int flex,
+    String? label,
+    Widget? child,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      flex: flex,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: double.infinity,
+          alignment: Alignment.center,
+          child: child ??
+              Text(
+                label ?? '',
+                style: const TextStyle(
+                  fontFamily: 'cairo',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         ),
       ),
     );
@@ -588,91 +888,11 @@ class _TrackingScreenState extends State<TrackingScreen>
                     // Main Verse Content (Mushaf View or Verse List View - preserved across auto-scroll toggles)
                     if (verseContentChild != null) verseContentChild,
 
-                    // Top Action Bar (Exact QIqra Bar: Search | Warsh | Hafs | Tafsir | Tilawa | Menu)
+                    // Top Action Bar (Search | Warsh | Hafs | Listen | Reading | Menu)
                     _buildTopBar(c, app, top),
 
-                    // Bottom Action Bar (Unified Glassmorphic Command Dock)
-                    // Disappears during auto-scroll or on page tap for zero-distraction reading!
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      bottom: (!app.isMushafMode && isAutoScrolling)
-                          ? -90.0 - bottom
-                          : ((_showBars || widget.isRecording) ? bottom : -90.0 - bottom),
-                      left: 0,
-                      right: 0,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 220),
-                        opacity: (!app.isMushafMode && isAutoScrolling)
-                            ? 0.0
-                            : ((_showBars || widget.isRecording) ? 1.0 : 0.0),
-                        child: IgnorePointer(
-                          ignoring: (!app.isMushafMode && isAutoScrolling) ||
-                              (!_showBars && !widget.isRecording),
-                          child: AnimatedBuilder(
-                            animation: _bottomBarListenable,
-                            builder: (context, _) {
-                              final effectiveSurah = _effectiveSurah;
-                              final surahName =
-                                  _getSurahName(effectiveSurah, app.isArabic);
-                              final currentPage =
-                                  app.currentMushafPage.value.clamp(1, 604);
-                              final currentJuz =
-                                  QuranPageUtils.getJuzForPage(currentPage);
-                              return BottomActionBar(
-                                key: const ValueKey('unified_dock_bar'),
-                                isRecording: widget.isRecording,
-                                isVoiceSearching: widget.isVoiceSearching,
-                                isLoadingEngine: widget.isLoadingEngine,
-                                c: c,
-                                onMic: () async {
-                                  app.dismissBanner();
-                                  if (widget.isRecording) {
-                                    // النقر على الميكروفون الأحمر يعني العودة للواجهة الأولية
-                                    try {
-                                      const launchChannel = MethodChannel('com.recitequran.app/launch_params');
-                                      await launchChannel.invokeMethod('exitRecitation', {
-                                        'page': AppState.instance.currentMushafPage.value,
-                                      });
-                                    } catch (_) {
-                                      SystemNavigator.pop();
-                                    }
-                                    return;
-                                  }
-                                  if (widget.isVoiceSearching) {
-                                    widget.onVoiceSearchToggle();
-                                  } else {
-                                    widget.onToggleRecord();
-                                  }
-                                },
-                                isBlur: app.isBlurMode,
-                                onToggleBlur: () {
-                                  app.toggleBlurMode();
-                                  if (app.isBlurMode) {
-                                    app.showBlurBanner(true);
-                                  } else {
-                                    app.dismissBanner();
-                                  }
-                                },
-                                onVoiceSearch: () {
-                                  app.dismissBanner();
-                                  if (widget.isRecording) {
-                                    widget.onToggleRecord();
-                                  }
-                                  widget.onVoiceSearchToggle();
-                                },
-                                surahName: surahName,
-                                onSurahTap: _showSurahPicker,
-                                pageNumber: currentPage,
-                                juzNumber: currentJuz,
-                                onPageTap: _showPagePicker,
-                                onJuzTap: _showJuzPicker,
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
+                    // Bottom Action Bar (Exact QIqra Bar: Sora | Return | Page | Jouz)
+                    _buildBottomBar(c, app, bottom),
 
                     // Modern Floating Slide-Up Banner (Scoped listener prevents full screen rebuilds)
                     ValueListenableBuilder<AppBannerInfo?>(
@@ -734,7 +954,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
-      bottom: isVisible ? (bottom + 78) : (bottom + 16),
+      bottom: isVisible ? (bottom + 42) : (bottom + 16),
       left: 16,
       right: 16,
       child: IgnorePointer(
@@ -824,6 +1044,7 @@ class _TrackingScreenState extends State<TrackingScreen>
         onTap: () {
           setState(() {
             _showBars = !_showBars;
+            _showAboutBtn = false;
           });
         },
         child: MushafView(

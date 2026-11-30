@@ -95,6 +95,15 @@ class MainActivity : FlutterActivity() {
                     finish()
                     result.success(true)
                 }
+                "openAbout" -> {
+                    try {
+                        val intent = Intent(this, Class.forName("quran.hb.com.quran.About"))
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("ERROR", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
