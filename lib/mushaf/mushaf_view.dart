@@ -1298,7 +1298,7 @@ class _MushafViewState extends State<MushafView>
 
     final double topPadding = isLandscape
         ? 0.0
-        : (safeTop > 0 ? safeTop + 4.0 : 8.0);
+        : (safeTop > 0 ? safeTop : 0.0);
 
     final bool isSessionActive =
         widget.isRecording || MaglisController.instance.inSession;
