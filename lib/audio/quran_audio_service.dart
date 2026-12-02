@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -70,11 +71,13 @@ class QuranAudioService {
       VerseAudioPlayer.ensureAyahDownloaded(surah, ayah);
 
   /// Plays an individual word alone using Al-Husary's recitation from MP3Quran.
+  /// Strictly gated on [AppState.isListenMode] so Read mode never plays audio.
   Future<void> playWord({
     required int surah,
     required int ayah,
     required int wordIndex,
   }) async {
+    if (!AppState.instance.isListenMode) return;
     await _player.playWord(
       surah: surah,
       ayah: ayah,
@@ -83,11 +86,13 @@ class QuranAudioService {
   }
 
   /// Plays the specified [ayah] in [surah] recited by Mahmoud Khalil Al-Husary.
+  /// Strictly gated on [AppState.isListenMode] so Read mode never plays audio.
   Future<void> play({
     required int surah,
     required int ayah,
     required bool continuous,
   }) async {
+    if (!AppState.instance.isListenMode) return;
     await _player.play(
       surah: surah,
       ayah: ayah,
@@ -594,6 +599,25 @@ class VerseAudioPlayer {
       await ensureMediaAudioSession();
       final player = _audioPlayer;
 
+      if (!kIsWeb) {
+        final localFile = await getLocalAyahFile(surah, ayah);
+        final bool isCached =
+            localFile.existsSync() && localFile.lengthSync() > 1024;
+        if (!isCached) {
+          final connectivity = await Connectivity().checkConnectivity();
+          if (connectivity.isEmpty ||
+              connectivity.contains(ConnectivityResult.none)) {
+            QuranTimingService.instance.lastFailureReason =
+                AudioFailureReason.networkOffline;
+            _isPreparingNewTrack = false;
+            if (session == _sessionId) {
+              _resetStopped(triggerError: true);
+            }
+            return;
+          }
+        }
+      }
+
       // Ensure local file is on disk for instant 0ms auditioning
       await ensureAyahDownloaded(surah, ayah);
       if (session != _sessionId) {
@@ -721,6 +745,25 @@ class VerseAudioPlayer {
       await ensureMediaAudioSession();
       final player = _audioPlayer;
       final int maxAyahs = QuranMetadata.getAyahCount(surah);
+
+      if (!kIsWeb) {
+        final localFile = await getLocalAyahFile(surah, ayah);
+        final bool isCached =
+            localFile.existsSync() && localFile.lengthSync() > 1024;
+        if (!isCached) {
+          final connectivity = await Connectivity().checkConnectivity();
+          if (connectivity.isEmpty ||
+              connectivity.contains(ConnectivityResult.none)) {
+            QuranTimingService.instance.lastFailureReason =
+                AudioFailureReason.networkOffline;
+            _isPreparingNewTrack = false;
+            if (session == _sessionId) {
+              _resetStopped(triggerError: true);
+            }
+            return;
+          }
+        }
+      }
 
       // Ensure current Ayah audio is cached
       await ensureAyahDownloaded(surah, ayah);

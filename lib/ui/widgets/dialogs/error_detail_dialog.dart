@@ -79,7 +79,10 @@ class ErrorDetailDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (surah != null && ayah != null && wordIndex != null)
+              if (AppState.instance.isListenMode &&
+                  surah != null &&
+                  ayah != null &&
+                  wordIndex != null)
                 _buildWordAudioPlayerButton(c, isAr, isDark),
             ],
           ),

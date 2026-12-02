@@ -187,6 +187,7 @@ class _VerseRowState extends State<VerseRow> {
     super.initState();
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     AppState.instance.blurModeNotifier.addListener(_onStateChanged);
+    AppState.instance.listenModeNotifier.addListener(_onStateChanged);
     AppState.instance.fontSizeNotifier.addListener(_onFontSizeChanged);
     _updateSubscription();
     if (_getActiveTargetIndex() >= 0) {
@@ -245,6 +246,7 @@ class _VerseRowState extends State<VerseRow> {
       _isListeningToController = false;
     }
     AppState.instance.blurModeNotifier.removeListener(_onStateChanged);
+    AppState.instance.listenModeNotifier.removeListener(_onStateChanged);
     AppState.instance.fontSizeNotifier.removeListener(_onFontSizeChanged);
     _delayedWordPositionTimer?.cancel();
     _disposeRecognizers();
@@ -540,6 +542,7 @@ class _VerseRowState extends State<VerseRow> {
     hash = hash * 31 + wordColorsHash;
     hash = hash * 31 + (isBlurEffective ? 1 : 0);
     hash = hash * 31 + (isBlurEffective && widget.isAutoScrolling ? 1 : 0);
+    hash = hash * 31 + (app.isListenMode ? 1 : 0);
     hash = hash * 31 + app.fontSize.hashCode;
     hash = hash * 31 + app.theme.index;
     hash = hash * 31 + (app.hasClickedTajweedWord ? 1 : 0);
@@ -703,7 +706,7 @@ class _VerseRowState extends State<VerseRow> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      if (!widget.isAutoScrolling) ...[
+                      if (!widget.isAutoScrolling && app.isListenMode) ...[
                         _VerseAudioButton(
                           surah: widget.verse.surah,
                           ayah: widget.verse.ayah,

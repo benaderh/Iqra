@@ -1733,17 +1733,24 @@ abstract final class QuranInteractionService {
       return;
     }
 
-    // ── 2. Word Play ──
-    // Always needs ayah selection first, UNLESS in a Maglis session as the listener while another user is recording.
-    final bool isRemoteListener = controller.isRemoteReciting;
-    if (!isAlreadySelected && !isRemoteListener) {
-      selectAyah(
-        surah: surah,
-        ayah: ayah,
-        controller: controller,
-        onTap: onAyahTap,
-      );
+    // ── 2. Read Mode vs Listen Mode ──
+    // Complete separation: Read mode (whether words are shown or hidden) NEVER plays audio.
+    if (!AppState.instance.isListenMode) {
+      if (!isAlreadySelected && !controller.isRemoteReciting) {
+        selectAyah(
+          surah: surah,
+          ayah: ayah,
+          controller: controller,
+          onTap: onAyahTap,
+        );
+      }
       return;
+    }
+
+    // Listen Mode: select the tapped word's ayah if needed and immediately play the word.
+    if (!isAlreadySelected && !controller.isRemoteReciting) {
+      controller.setManualAyah(surah, ayah);
+      onAyahTap?.call();
     }
 
     QuranAudioService.instance.playWord(
@@ -1753,7 +1760,7 @@ abstract final class QuranInteractionService {
     );
   }
 
-  /// Toggles Ayah audio playback.
+  /// Toggles Ayah audio playback (Listen mode only).
   static Future<void> toggleAyahAudio({
     required int surah,
     required int ayah,
@@ -1762,6 +1769,17 @@ abstract final class QuranInteractionService {
     VoidCallback? onTap,
     VoidCallback? onExplicitToggle,
   }) async {
+    if (!AppState.instance.isListenMode) {
+      if (!controller.isRemoteReciting) {
+        await selectAyah(
+          surah: surah,
+          ayah: ayah,
+          controller: controller,
+          onTap: onTap,
+        );
+      }
+      return;
+    }
     if (onExplicitToggle != null) {
       onTap?.call();
       onExplicitToggle();

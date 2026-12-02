@@ -66,6 +66,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   late final ValueNotifier<int> _surahNotifier;
   bool _showBars = true;
   bool _showAboutBtn = false;
+  bool _pausedRecordingForListen = false;
   QuranRiwaya _riwaya = QuranRiwaya.hafs;
 
   AppBannerInfo? _lastBanner;
@@ -78,11 +79,14 @@ class _TrackingScreenState extends State<TrackingScreen>
   void initState() {
     super.initState();
     final app = AppState.instance;
+    app.setListenMode(false);
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
     _screenThemeLanguageListenable = Listenable.merge([
       app.themeNotifier,
       app.languageNotifier,
       app.mushafModeNotifier,
+      app.listenModeNotifier,
+      app.blurModeNotifier,
     ]);
     _bottomBarListenable = Listenable.merge([
       app.themeNotifier,
@@ -198,6 +202,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   @override
   void dispose() {
     AppState.instance.stopVerseAudio();
+    AppState.instance.setListenMode(false);
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.removeObserver(this);
     }
@@ -589,17 +594,46 @@ class _TrackingScreenState extends State<TrackingScreen>
                       _buildTopBarItem(
                         flex: 11,
                         label: 'استماع',
-                        textColor: Colors.white,
+                        isSelected: app.isListenMode,
+                        bgColor: app.isListenMode
+                            ? const Color(0xFF227E08)
+                            : Colors.transparent,
+                        textColor: app.isListenMode
+                            ? Colors.white
+                            : const Color(0xFFAEA7A7),
                         onTap: () async {
-                          if (QuranAudioService.instance.isPlaying) {
-                            await QuranAudioService.instance.stop();
-                            setState(() {});
-                          } else {
-                            AppState.instance.showBanner(
+                          if (!app.isListenMode) {
+                            if (widget.isRecording) {
+                              _pausedRecordingForListen = true;
+                              widget.onToggleRecord();
+                            }
+                            app.setListenMode(true);
+                            _showBars = true;
+                            app.showBanner(
                               const AppBannerInfo(
                                 id: 'listen_hint',
-                                messageAr: 'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
-                                messageEn: 'Tap any word to listen (requires internet)',
+                                messageAr:
+                                    'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
+                                messageEn:
+                                    'Tap any word to listen (requires internet)',
+                                icon: Icons.volume_up,
+                                customDuration: Duration(seconds: 3),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          } else if (QuranAudioService.instance.isPlaying ||
+                              QuranAudioService.instance.isBuffering) {
+                            await QuranAudioService.instance.stop();
+                            widget.controller.clearAudio();
+                            if (mounted) setState(() {});
+                          } else {
+                            app.showBanner(
+                              const AppBannerInfo(
+                                id: 'listen_hint',
+                                messageAr:
+                                    'المس أي كلمة للاستماع إليها (يتطلب إنترنت)',
+                                messageEn:
+                                    'Tap any word to listen (requires internet)',
                                 icon: Icons.volume_up,
                                 customDuration: Duration(seconds: 3),
                               ),
@@ -611,18 +645,36 @@ class _TrackingScreenState extends State<TrackingScreen>
                       // 5. Reading / Hide words (قراءة / إخفاء الكلمات)
                       _buildTopBarItem(
                         flex: 14,
-                        label: app.isBlurMode ? 'إخفاء الكلمات' : 'قراءة',
-                        bgColor: app.isBlurMode ? const Color(0xFF227E08) : Colors.transparent,
-                        isSelected: true,
-                        textColor: Colors.white,
-                        onTap: () {
-                          app.toggleBlurMode();
-                          if (app.isBlurMode) {
-                            app.showBlurBanner(true);
-                          } else {
+                        label: (!app.isListenMode && app.isBlurMode)
+                            ? 'إخفاء الكلمات'
+                            : 'قراءة',
+                        bgColor: !app.isListenMode
+                            ? const Color(0xFF227E08)
+                            : Colors.transparent,
+                        isSelected: !app.isListenMode,
+                        textColor: !app.isListenMode
+                            ? Colors.white
+                            : const Color(0xFFAEA7A7),
+                        onTap: () async {
+                          if (app.isListenMode) {
+                            await QuranAudioService.instance.stop();
+                            widget.controller.clearAudio();
+                            app.setListenMode(false);
                             app.dismissBanner();
+                            if (_pausedRecordingForListen &&
+                                !widget.isRecording) {
+                              _pausedRecordingForListen = false;
+                              widget.onToggleRecord();
+                            }
+                          } else {
+                            app.toggleBlurMode();
+                            if (app.isBlurMode) {
+                              app.showBlurBanner(true);
+                            } else {
+                              app.dismissBanner();
+                            }
                           }
-                          setState(() {});
+                          if (mounted) setState(() {});
                         },
                       ),
                       _buildTopBarDivider(),
@@ -642,32 +694,40 @@ class _TrackingScreenState extends State<TrackingScreen>
                 ),
               ),
               if (_showAboutBtn)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 1.0),
-                    child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          _showAboutBtn = false;
-                        });
-                        _showAboutDialog();
-                      },
-                      child: Container(
-                        height: 30.0,
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                        color: const Color(0xFF1D0606),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'حول',
-                          style: TextStyle(
-                            fontFamily: 'cairo',
-                            fontSize: 12.0,
-                            color: Colors.white,
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    children: [
+                      const Spacer(flex: 57),
+                      const SizedBox(width: 4.0),
+                      Expanded(
+                        flex: 11,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 1.0),
+                          child: InkWell(
+                            onTap: () {
+                              setState(() {
+                                _showAboutBtn = false;
+                              });
+                              _showAboutDialog();
+                            },
+                            child: Container(
+                              height: 30.0,
+                              color: const Color(0xFF1D0606),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'حول',
+                                style: TextStyle(
+                                  fontFamily: 'cairo',
+                                  fontSize: 12.0,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
             ],
@@ -779,6 +839,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                         ),
                         onTap: () async {
                           app.dismissBanner();
+                          await QuranAudioService.instance.stop();
+                          app.setListenMode(false);
                           try {
                             const launchChannel =
                                 MethodChannel('com.recitequran.app/launch_params');
@@ -872,6 +934,9 @@ class _TrackingScreenState extends State<TrackingScreen>
             canPop: false,
             onPopInvokedWithResult: (didPop, result) async {
               if (didPop) return;
+              AppState.instance.dismissBanner();
+              await QuranAudioService.instance.stop();
+              AppState.instance.setListenMode(false);
               try {
                 const launchChannel = MethodChannel('com.recitequran.app/launch_params');
                 await launchChannel.invokeMethod('exitRecitation', {

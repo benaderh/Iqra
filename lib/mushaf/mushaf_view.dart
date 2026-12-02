@@ -196,6 +196,7 @@ class _MushafViewState extends State<MushafView>
       _underlayRepaintTrigger,
       app.modeNotifier,
       app.blurModeNotifier,
+      app.listenModeNotifier,
     ]);
     _overlayRepaintListenable = Listenable.merge([
       _underlayRepaintTrigger,
@@ -209,6 +210,7 @@ class _MushafViewState extends State<MushafView>
     app.currentMushafPage.addListener(_onExternalPageChanged);
     app.themeNotifier.addListener(_onVisualSettingsChanged);
     app.blurModeNotifier.addListener(_onVisualSettingsChanged);
+    app.listenModeNotifier.addListener(_onVisualSettingsChanged);
     app.modeNotifier.addListener(_onVisualSettingsChanged);
     MaglisController.instance.sessionListenable
         .addListener(_onMaglisSessionChanged);
@@ -368,6 +370,7 @@ class _MushafViewState extends State<MushafView>
     app.currentMushafPage.removeListener(_onExternalPageChanged);
     app.themeNotifier.removeListener(_onVisualSettingsChanged);
     app.blurModeNotifier.removeListener(_onVisualSettingsChanged);
+    app.listenModeNotifier.removeListener(_onVisualSettingsChanged);
     app.modeNotifier.removeListener(_onVisualSettingsChanged);
     _focusNode.dispose();
     super.dispose();
@@ -1166,12 +1169,15 @@ class _MushafViewState extends State<MushafView>
 
   void _onDecorationTap(QvpDecorationInfo dec) {
     if (dec.surah > 0 && dec.ayah > 0) {
-      AppState.instance.markMushafAudioAyahClicked();
+      if (AppState.instance.isListenMode) {
+        AppState.instance.markMushafAudioAyahClicked();
+      }
       QuranInteractionService.toggleAyahAudio(
         surah: dec.surah,
         ayah: dec.ayah,
         controller: widget.controller,
         isRecording: widget.isRecording,
+        onTap: _notifyUnderlayIfRelevant,
       );
     }
   }

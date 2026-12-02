@@ -209,6 +209,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── Listen vs Read Mode ────────────────────────────────────────────────────
+
+  bool isListenMode = false;
+  final ValueNotifier<bool> listenModeNotifier = ValueNotifier<bool>(false);
+
+  void setListenMode(bool value) {
+    if (isListenMode == value) return;
+    isListenMode = value;
+    listenModeNotifier.value = value;
+    if (value && isBlurMode) {
+      isBlurMode = false;
+      blurModeNotifier.value = false;
+      unawaited(_getPrefs().then((prefs) => prefs.setBool('blurMode', false)));
+    }
+    notifyListeners();
+  }
+
   // ── Blur Mode ──────────────────────────────────────────────────────────────
 
   bool isBlurMode = false;
@@ -221,7 +238,7 @@ class AppState extends ChangeNotifier {
 
   /// Whether blur (memorization concealing) should actively conceal unrecited words.
   bool isBlurEffective({bool isRecording = false}) {
-    return isBlurMode;
+    return isBlurMode && !isListenMode;
   }
 
   void toggleBlurMode() async {
@@ -663,9 +680,9 @@ class AppState extends ChangeNotifier {
     ));
   }
 
-  /// Dispatches the Mushaf Ayah audio hint banner (shows until user clicks ayah audio 10 times).
+  /// Dispatches the Mushaf Ayah audio hint banner (shows only in Listen mode until user clicks ayah audio 10 times).
   void showMushafAudioBanner() {
-    if (hasClickedMushafAudioAyah) return;
+    if (!isListenMode || hasClickedMushafAudioAyah) return;
     showBanner(const AppBannerInfo(
       id: 'mushaf_audio_hint',
       messageAr: 'المس رقم الآية للاستماع إلى التلاوة',
