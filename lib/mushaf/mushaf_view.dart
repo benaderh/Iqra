@@ -104,11 +104,21 @@ class _MushafViewState extends State<MushafView>
   bool _isLandscapeMode = false;
   int? _lastLandscapeFollowedLine;
   int? _lastLandscapeFollowedPage;
+  int? _lastLandscapeFollowedSurah;
+  int? _lastLandscapeFollowedAyah;
+  int _programmaticScrollEpoch = 0;
   bool _didInitialLandscapeScroll = false;
   bool _isProgrammaticScroll = false;
 
   void _onScrollEnd() {
     MushafProvider.instance.isPageScrolling.value = false;
+    if (_isLandscapeMode &&
+        _currentPageObject != null &&
+        !_currentPageObject!.isDisposed &&
+        _currentPageObject == MushafProvider.instance.getCachedPage(_currentPage)) {
+      _debouncedSavePosition(_currentPage);
+      return;
+    }
     _settleOnPage(_currentPage);
   }
 
@@ -438,11 +448,13 @@ class _MushafViewState extends State<MushafView>
     // rule like every other source. There is no audio-specific page branch here.
 
     final ctrl = widget.controller;
+    if (!ctrl.isCoordinateSettled) {
+      return;
+    }
     final (int activeSurah, int? activeAyah) = ctrl.recitationCoordinate;
 
     // Follow settled coordinate if it changed (e.g. after surah retarget or manual selection)
-    if (ctrl.isCoordinateSettled &&
-        (activeSurah != _lastHandledSurah || activeAyah != _lastHandledAyah)) {
+    if (activeSurah != _lastHandledSurah || activeAyah != _lastHandledAyah) {
       _onActiveAyahChanged();
       return;
     }
@@ -501,7 +513,8 @@ class _MushafViewState extends State<MushafView>
             ctrl.isAyahFinished(activeSurah, activeAyah));
 
     if (isOnLastAyahOfSurah && isLastAyahOfSurahCompleted) {
-      if (activeSurah < QuranMetadata.maxSurah &&
+      if (ctrl.targetSurah == activeSurah &&
+          activeSurah < QuranMetadata.maxSurah &&
           _lastAdvancedSurah != activeSurah) {
         _advanceToNextSurah(activeSurah);
         return;
@@ -562,9 +575,16 @@ class _MushafViewState extends State<MushafView>
     _requestSyncVisuals();
     _notifyUnderlayIfRelevant();
     if (activeAyah != null) {
+      final int? leadWord = widget.controller.getLeadWordIndex(
+        surah: activeSurah,
+        ayah: activeAyah,
+        totalWords: 999,
+        isRecording: widget.isRecording,
+      );
       _autoScrollLandscapeToActiveLine(
         surah: activeSurah,
         ayah: activeAyah,
+        word: leadWord,
       );
     }
   }
@@ -599,7 +619,17 @@ class _MushafViewState extends State<MushafView>
       // scroll directly to the line without vertical bounce/jitter.
       _currentPage = targetPage;
       AppState.instance.currentMushafPage.value = targetPage;
-      _autoScrollLandscapeToActiveLine(surah: surah, ayah: ayah);
+      final int? leadWord = widget.controller.getLeadWordIndex(
+        surah: surah,
+        ayah: ayah,
+        totalWords: 999,
+        isRecording: widget.isRecording,
+      );
+      _autoScrollLandscapeToActiveLine(
+        surah: surah,
+        ayah: ayah,
+        word: leadWord,
+      );
     } else {
       _goToPage(targetPage);
     }
@@ -609,6 +639,7 @@ class _MushafViewState extends State<MushafView>
     required int surah,
     required int ayah,
     int? word,
+    bool animate = true,
   }) {
     if (!_isLandscapeMode ||
         !_landscapeScrollController.hasClients ||
@@ -620,6 +651,15 @@ class _MushafViewState extends State<MushafView>
     // Don't auto-scroll if the user is actively touching/dragging
     if (_landscapeScrollController.position.userScrollDirection !=
         ScrollDirection.idle) {
+      return;
+    }
+
+    // If word is transiently null on the exact same ayah already being followed,
+    // keep the current line instead of bouncing back to the first word of the ayah.
+    if (word == null &&
+        _lastLandscapeFollowedSurah == surah &&
+        _lastLandscapeFollowedAyah == ayah &&
+        _lastLandscapeFollowedLine != null) {
       return;
     }
 
@@ -640,6 +680,7 @@ class _MushafViewState extends State<MushafView>
               surah: surah,
               ayah: ayah,
               word: word,
+              animate: animate,
             );
           }
         });
@@ -647,29 +688,37 @@ class _MushafViewState extends State<MushafView>
       return;
     }
 
-    int? activeLine;
+    QvpWordInfo? matchedWord;
     for (final w in page.words) {
       if (w.surah == surah && w.ayah == ayah) {
         if (word == null || w.word - 1 == word) {
-          activeLine = w.line;
+          matchedWord = w;
           break;
         }
-        activeLine ??= w.line;
+        matchedWord ??= w;
       }
     }
 
-    if (activeLine == null) return;
+    if (matchedWord == null) return;
+    final int activeLine = matchedWord.line;
     if (activeLine == _lastLandscapeFollowedLine &&
-        targetPage == _lastLandscapeFollowedPage) {
+        targetPage == _lastLandscapeFollowedPage &&
+        surah == _lastLandscapeFollowedSurah &&
+        ayah == _lastLandscapeFollowedAyah) {
       return;
     }
 
-    final lineInfo = (activeLine >= 1 && activeLine <= page.lines.length)
-        ? page.lines[activeLine - 1]
+    // Use lineIndex (actual index into page.lines, accounting for Surah headers/basmala
+    // on multi-surah pages) rather than printed lineNumber - 1.
+    final int lineIdx = matchedWord.lineIndex;
+    final lineInfo = (lineIdx >= 0 && lineIdx < page.lines.length)
+        ? page.lines[lineIdx]
         : null;
-    final double lineFraction = lineInfo != null
+    final double lineFraction = (lineInfo != null && page.height > 0)
         ? (lineInfo.centre / page.height)
-        : ((activeLine - 0.5) / 15.0);
+        : (page.height > 0
+            ? (((matchedWord.y0 + matchedWord.y1) * 0.5) / page.height)
+            : ((activeLine - 0.5) / 15.0));
 
     final double landscapePageHeight = _landscapePageHeight;
     final double pageTopOffset = (targetPage - 1) * _landscapeItemExtent;
@@ -683,23 +732,35 @@ class _MushafViewState extends State<MushafView>
     final double targetScroll = (lineYInScroll - (viewportHeight * 0.35))
         .clamp(0.0, _landscapeScrollController.position.maxScrollExtent);
 
+    _lastLandscapeFollowedLine = activeLine;
+    _lastLandscapeFollowedPage = targetPage;
+    _lastLandscapeFollowedSurah = surah;
+    _lastLandscapeFollowedAyah = ayah;
+
     final double currentScroll = _landscapeScrollController.offset;
     if ((currentScroll - targetScroll).abs() > 18.0) {
-      _lastLandscapeFollowedLine = activeLine;
-      _lastLandscapeFollowedPage = targetPage;
       if (_currentPage != targetPage) {
         _currentPage = targetPage;
         AppState.instance.currentMushafPage.value = targetPage;
       }
+      if (!animate) {
+        _isProgrammaticScroll = true;
+        _landscapeScrollController.jumpTo(targetScroll);
+        _isProgrammaticScroll = false;
+        return;
+      }
+      final int scrollEpoch = ++_programmaticScrollEpoch;
       _isProgrammaticScroll = true;
       _landscapeScrollController
           .animateTo(
             targetScroll,
-            duration: const Duration(milliseconds: 300),
+            duration: const Duration(milliseconds: 280),
             curve: Curves.easeOutCubic,
           )
           .whenComplete(() {
-            if (mounted) _isProgrammaticScroll = false;
+            if (mounted && scrollEpoch == _programmaticScrollEpoch) {
+              _isProgrammaticScroll = false;
+            }
           });
     }
   }
@@ -754,7 +815,12 @@ class _MushafViewState extends State<MushafView>
     final bool coordOnPage = s != 0 &&
         a != null &&
         provider.isReady &&
-        provider.isAyahOnPage(pageNumber: _currentPage, surah: s, ayah: a);
+        (provider.isAyahOnPage(pageNumber: _currentPage, surah: s, ayah: a) ||
+            (_isLandscapeMode &&
+                (provider.isAyahOnPage(
+                        pageNumber: _currentPage - 1, surah: s, ayah: a) ||
+                    provider.isAyahOnPage(
+                        pageNumber: _currentPage + 1, surah: s, ayah: a))));
     final int resolvedRev = rev ?? ctrl.globalRevision.value;
     final int? resolvedLead = coordOnPage
         ? (lead ??
@@ -905,6 +971,8 @@ class _MushafViewState extends State<MushafView>
     _currentPage = clamped;
     _lastLandscapeFollowedLine = null;
     _lastLandscapeFollowedPage = null;
+    _lastLandscapeFollowedSurah = null;
+    _lastLandscapeFollowedAyah = null;
     if (AppState.instance.currentMushafPage.value != clamped) {
       AppState.instance.currentMushafPage.value = clamped;
     }
@@ -997,7 +1065,10 @@ class _MushafViewState extends State<MushafView>
       page = await MushafProvider.instance.getPage(pageNumber);
       if (!mounted || pageNumber != _currentPage) return;
     }
-    _clearPageVisuals(oldPage ?? _currentPageObject);
+    final prevPageObj = oldPage ?? _currentPageObject;
+    if (prevPageObj != null && prevPageObj != page) {
+      _clearPageVisuals(prevPageObj);
+    }
     _currentPageObject = page;
     _lastUnderlayState = null;
     _lastAudioOverlayState = null;
@@ -1011,10 +1082,17 @@ class _MushafViewState extends State<MushafView>
     }
     final (int activeSurah, int? activeAyah) =
         widget.controller.recitationCoordinate;
-    if (activeAyah != null) {
+    if (activeAyah != null && _isLandscapeMode && !_isProgrammaticScroll) {
+      final int? leadWord = widget.controller.getLeadWordIndex(
+        surah: activeSurah,
+        ayah: activeAyah,
+        totalWords: 999,
+        isRecording: widget.isRecording,
+      );
       _autoScrollLandscapeToActiveLine(
         surah: activeSurah,
         ayah: activeAyah,
+        word: leadWord,
       );
     }
   }
@@ -1292,11 +1370,15 @@ class _MushafViewState extends State<MushafView>
         _didInitialLandscapeScroll = false;
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
           if (_pageController.hasClients &&
               (_pageController.page?.round() ?? _pageController.initialPage) !=
                   _currentPage - 1) {
+            _isProgrammaticScroll = true;
             _pageController.jumpToPage(_currentPage - 1);
+            _isProgrammaticScroll = false;
           }
+          _settleOnPage(_currentPage);
         });
       }
     }
@@ -1360,9 +1442,36 @@ class _MushafViewState extends State<MushafView>
             if (isLandscape && !_didInitialLandscapeScroll && itemExtent > 0) {
               _didInitialLandscapeScroll = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (_landscapeScrollController.hasClients) {
+                if (!mounted || !_landscapeScrollController.hasClients) return;
+                final (int activeSurah, int? activeAyah) =
+                    widget.controller.recitationCoordinate;
+                if (activeAyah != null &&
+                    MushafProvider.instance.isAyahOnPage(
+                      pageNumber: _currentPage,
+                      surah: activeSurah,
+                      ayah: activeAyah,
+                    )) {
+                  _lastLandscapeFollowedLine = null;
+                  _lastLandscapeFollowedPage = null;
+                  _lastLandscapeFollowedSurah = null;
+                  _lastLandscapeFollowedAyah = null;
+                  final int? leadWord = widget.controller.getLeadWordIndex(
+                    surah: activeSurah,
+                    ayah: activeAyah,
+                    totalWords: 999,
+                    isRecording: widget.isRecording,
+                  );
+                  _autoScrollLandscapeToActiveLine(
+                    surah: activeSurah,
+                    ayah: activeAyah,
+                    word: leadWord,
+                    animate: false,
+                  );
+                } else {
                   final target = (_currentPage - 1) * itemExtent;
+                  _isProgrammaticScroll = true;
                   _landscapeScrollController.jumpTo(target);
+                  _isProgrammaticScroll = false;
                 }
               });
             }
@@ -1395,28 +1504,29 @@ class _MushafViewState extends State<MushafView>
                                   } else if (notification
                                       is ScrollUpdateNotification) {
                                     if (_landscapeItemExtent > 0 &&
-                                        !_isProgrammaticScroll) {
+                                        !_isProgrammaticScroll &&
+                                        notification.dragDetails != null) {
                                       // Only update page from scroll position when the user is explicitly dragging manually.
                                       // During auto-scroll or recitation tracking, the page is locked to the active ayah,
                                       // eliminating vertical jitter and feedback oscillation.
-                                      final bool isUserDragging = _landscapeScrollController.hasClients &&
-                                          _landscapeScrollController.position.userScrollDirection != ScrollDirection.idle;
-                                      if (isUserDragging) {
-                                        final page = (notification.metrics.pixels /
-                                                    _landscapeItemExtent)
-                                                .round() +
-                                            1;
-                                        final clamped =
-                                            QuranMetadata.clampPage(page);
-                                        if (clamped != _currentPage) {
-                                          setState(() {
-                                            _currentPage = clamped;
-                                          });
-                                          AppState.instance.currentMushafPage
-                                              .value = clamped;
-                                          _syncPageSelection(clamped);
-                                          _debouncedSavePosition(clamped);
-                                        }
+                                      final double focalOffset =
+                                          notification.metrics.pixels +
+                                              (_lastLandscapeViewportHeight *
+                                                  0.35);
+                                      final page = (focalOffset /
+                                                  _landscapeItemExtent)
+                                              .floor() +
+                                          1;
+                                      final clamped =
+                                          QuranMetadata.clampPage(page);
+                                      if (clamped != _currentPage) {
+                                        setState(() {
+                                          _currentPage = clamped;
+                                        });
+                                        AppState.instance.currentMushafPage
+                                            .value = clamped;
+                                        _syncPageSelection(clamped);
+                                        _debouncedSavePosition(clamped);
                                       }
                                     }
                                   }
@@ -1426,6 +1536,7 @@ class _MushafViewState extends State<MushafView>
                                   controller: _landscapeScrollController,
                                   itemCount: QuranMetadata.maxPage,
                                   itemExtent: itemExtent,
+                                  cacheExtent: landscapePageHeight * 1.5,
                                   padding: const EdgeInsets.only(bottom: 24.0),
                                   physics: const ClampingScrollPhysics(),
                                   itemBuilder: (context, index) {

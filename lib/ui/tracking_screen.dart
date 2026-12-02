@@ -25,6 +25,7 @@ class TrackingScreen extends StatefulWidget {
   final String voiceSearchText;
   final ValueListenable<String>? voiceSearchTextNotifier;
   final VoidCallback onToggleRecord;
+  final ValueChanged<bool>? onSetRecording;
   final VoidCallback onVoiceSearchToggle;
   final bool isLoadingEngine;
   final ValueNotifier<bool>? isVoiceSearchLoading;
@@ -44,6 +45,7 @@ class TrackingScreen extends StatefulWidget {
     this.onSelectVoiceCandidate,
     this.onVoiceSearchHoldChanged,
     required this.onToggleRecord,
+    this.onSetRecording,
     required this.onVoiceSearchToggle,
     this.isLoadingEngine = false,
     this.isVoiceSearchLoading,
@@ -67,7 +69,16 @@ class _TrackingScreenState extends State<TrackingScreen>
   bool _showBars = true;
   bool _showAboutBtn = false;
   bool _pausedRecordingForListen = false;
+  bool _pausedRecordingForLifecycle = false;
   QuranRiwaya _riwaya = QuranRiwaya.hafs;
+
+  void _setRecording(bool enabled) {
+    if (widget.onSetRecording != null) {
+      widget.onSetRecording!(enabled);
+    } else if (widget.isRecording != enabled) {
+      widget.onToggleRecord();
+    }
+  }
 
   AppBannerInfo? _lastBanner;
   int? _lastAyah;
@@ -158,11 +169,17 @@ class _TrackingScreenState extends State<TrackingScreen>
       if (state == AppLifecycleState.resumed) {
         // Re-assert immersive sticky fullscreen mode whenever app regains focus or is resumed
         SystemChrome.setEnabledSystemUIMode(
-        SystemUiMode.manual,
-        overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
-      );
+          SystemUiMode.manual,
+          overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
+        );
+        if (_pausedRecordingForLifecycle &&
+            !AppState.instance.isListenMode &&
+            !widget.isRecording &&
+            !widget.isVoiceSearching) {
+          _pausedRecordingForLifecycle = false;
+          _setRecording(true);
+        }
       } else if (state == AppLifecycleState.paused ||
-          state == AppLifecycleState.inactive ||
           state == AppLifecycleState.hidden) {
         if (widget.isRecording || QuranAudioService.instance.isSingleWordMode) {
           QuranAudioService.instance.stop();
@@ -175,9 +192,11 @@ class _TrackingScreenState extends State<TrackingScreen>
             QuranAudioService.instance.stop();
           }
         }
-        // Microphone recording and voice search are suspended.
+        // Suspend microphone recording when backgrounded/hidden (NOT on transient inactive/rotation)
+        // and remember to resume it automatically on return in Read mode.
         if (widget.isRecording) {
-          widget.onToggleRecord();
+          _pausedRecordingForLifecycle = true;
+          _setRecording(false);
         }
         if (widget.isVoiceSearching) {
           widget.onVoiceSearchToggle();
@@ -356,9 +375,10 @@ class _TrackingScreenState extends State<TrackingScreen>
       onToggleRecord: widget.onToggleRecord,
       onVoiceSearchToggle: widget.onVoiceSearchToggle,
       onPick: (n, {ayah}) async {
+          final bool wasRecording = widget.isRecording;
           QuranAudioService.instance.stop();
-          if (widget.isRecording) {
-            widget.onToggleRecord();
+          if (wasRecording) {
+            _setRecording(false);
           }
           if (Navigator.of(context).canPop()) {
             Navigator.pop(context);
@@ -380,6 +400,10 @@ class _TrackingScreenState extends State<TrackingScreen>
           }
           unawaited(QuranTimingService.instance.ensureSurahLoaded(n));
           unawaited(QuranAudioService.ensureAyahDownloaded(n, 1));
+
+          if (wasRecording && !AppState.instance.isListenMode) {
+            _setRecording(true);
+          }
 
           setState(() {
             _lastAyah = null;
@@ -558,7 +582,6 @@ class _TrackingScreenState extends State<TrackingScreen>
                         ),
                         tooltip: 'بحث صوتي',
                         onTap: () {
-                          if (widget.isRecording) widget.onToggleRecord();
                           widget.onVoiceSearchToggle();
                         },
                       ),
@@ -605,7 +628,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                           if (!app.isListenMode) {
                             if (widget.isRecording) {
                               _pausedRecordingForListen = true;
-                              widget.onToggleRecord();
+                              _setRecording(false);
                             }
                             app.setListenMode(true);
                             _showBars = true;
@@ -661,11 +684,13 @@ class _TrackingScreenState extends State<TrackingScreen>
                             widget.controller.clearAudio();
                             app.setListenMode(false);
                             app.dismissBanner();
-                            if (_pausedRecordingForListen &&
+                            if (_pausedRecordingForListen ||
                                 !widget.isRecording) {
                               _pausedRecordingForListen = false;
-                              widget.onToggleRecord();
+                              _setRecording(true);
                             }
+                          } else if (!widget.isRecording) {
+                            _setRecording(true);
                           } else {
                             app.toggleBlurMode();
                             if (app.isBlurMode) {

@@ -586,23 +586,36 @@ class HighlightingController extends rq.HighlightingController {
   /// Hook called when a continuous recitation boundary transitions to the next Surah.
   void Function(int nextSurah, int nextAyah)? onSurahAutoAdvanced;
 
+  int? _advancingSurahTarget;
+
   /// Advances to next Surah in sequence, preserving previous Surah highlights for continuous reading.
   Future<bool> advanceToNextSurah(
       {int? nextSurah, bool isRecording = false}) async {
     final int next = nextSurah ?? (targetSurah + 1);
     if (!QuranMetadata.isValidSurah(next)) return false;
-
-    await setTargetSurah(
-      next,
-      preserveOtherSurahStates: true,
-      clearTargetSurah: false,
-    );
-    setManualAyah(next, 1);
-    if (isRecording) {
-      startRecordingSession();
+    if (_advancingSurahTarget == next ||
+        (targetSurah == next && activeAyah.value == 1)) {
+      return false;
     }
-    onSurahAutoAdvanced?.call(next, 1);
-    return true;
+
+    _advancingSurahTarget = next;
+    try {
+      await setTargetSurah(
+        next,
+        preserveOtherSurahStates: true,
+        clearTargetSurah: false,
+      );
+      setManualAyah(next, 1);
+      if (isRecording) {
+        startRecordingSession();
+      }
+      onSurahAutoAdvanced?.call(next, 1);
+      return true;
+    } finally {
+      if (_advancingSurahTarget == next) {
+        _advancingSurahTarget = null;
+      }
+    }
   }
 
   /// Extracts word classification lists (green, yellow, red, wordErrors) for an ayah.

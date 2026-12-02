@@ -296,6 +296,8 @@ class _OrchestratorState extends State<_Orchestrator>
   bool _isRecording = false;
   String _initStatus = 'Starting…';
   bool _isToggling = false; // Prevents double-tap hardware crashes
+  bool? _pendingRecordingTarget;
+  bool _wasRecordingBeforeVoiceSearch = false;
   bool _isEngineLoading =
       false; // Tracks if ASR is compiling/extracting when user presses record
   bool _isVoiceSearching = false;
@@ -1062,9 +1064,23 @@ class _OrchestratorState extends State<_Orchestrator>
     }
   }
 
+  /// Explicitly sets recording on or off, queuing any conflicting transition
+  /// if a toggle operation is already in flight.
+  Future<void> _setRecording(bool target) async {
+    if (_isToggling) {
+      _pendingRecordingTarget = target;
+      return;
+    }
+    if (_isRecording == target) return;
+    await _toggleRecord();
+  }
+
   /// Toggles recording on/off with hardware-safe locking.
   Future<void> _toggleRecord() async {
-    if (_isToggling) return;
+    if (_isToggling) {
+      _pendingRecordingTarget = !_isRecording;
+      return;
+    }
     _isToggling = true;
 
     try {
@@ -1090,13 +1106,13 @@ class _OrchestratorState extends State<_Orchestrator>
         }
       } else {
         if (!await _ensureMicPermission(PermissionReason.tracking)) {
-          _isToggling = false;
+          _pendingRecordingTarget = null;
           return;
         }
 
         // Ensure engine is ready
         if (!await _ensureEngineReady()) {
-          _isToggling = false;
+          _pendingRecordingTarget = null;
           return;
         }
 
@@ -1210,6 +1226,11 @@ class _OrchestratorState extends State<_Orchestrator>
         });
     } finally {
       _isToggling = false;
+      final pending = _pendingRecordingTarget;
+      _pendingRecordingTarget = null;
+      if (pending != null && pending != _isRecording && mounted) {
+        unawaited(_setRecording(pending));
+      }
     }
   }
 
@@ -1342,6 +1363,7 @@ class _OrchestratorState extends State<_Orchestrator>
       await _stopVoiceSearch();
     } else {
       if (_isRecording) {
+        _wasRecordingBeforeVoiceSearch = true;
         await _toggleRecord();
       }
       await _startVoiceSearch();
@@ -1393,6 +1415,14 @@ class _OrchestratorState extends State<_Orchestrator>
       if (mounted) setState(() => _isVoiceSearching = false);
     } finally {
       _isToggling = false;
+      if (!_isVoiceSearching &&
+          _wasRecordingBeforeVoiceSearch &&
+          !AppState.instance.isListenMode &&
+          !_isRecording &&
+          mounted) {
+        _wasRecordingBeforeVoiceSearch = false;
+        unawaited(_setRecording(true));
+      }
     }
   }
 
@@ -1440,6 +1470,15 @@ class _OrchestratorState extends State<_Orchestrator>
       DebugLogger.logSimple('VOICE_SEARCH', '❌ STOP ERROR: $e');
     } finally {
       _isToggling = false;
+      if (_wasRecordingBeforeVoiceSearch &&
+          !AppState.instance.isListenMode &&
+          !_isRecording &&
+          mounted) {
+        _wasRecordingBeforeVoiceSearch = false;
+        unawaited(_setRecording(true));
+      } else {
+        _wasRecordingBeforeVoiceSearch = false;
+      }
     }
   }
 
@@ -1558,6 +1597,7 @@ class _OrchestratorState extends State<_Orchestrator>
       voiceSearchTextNotifier: _voiceSearchAsrNotifier,
       voiceSearchController: _voiceSearchCtrl,
       onToggleRecord: _toggleRecord,
+      onSetRecording: _setRecording,
       onVoiceSearchToggle: _toggleVoiceSearch,
       isVoiceSearchLoading: _voiceSearchCtrl.isIndexLoading,
       onVoiceSearchHoldChanged: _onVoiceSearchHoldChanged,
