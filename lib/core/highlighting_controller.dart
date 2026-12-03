@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:recite_quran/recite_quran.dart' as rq;
 export 'package:recite_quran/recite_quran.dart' hide HighlightingController;
@@ -79,12 +80,12 @@ class HighlightStore {
       _ayahHighlightCounts[ayahKey] = (_ayahHighlightCounts[ayahKey] ?? 0) + 1;
     }
     _states[key] = status;
-    if (errors != null && errors.isNotEmpty && status == 2) {
+    if (errors != null && errors.isNotEmpty && (status == 2 || status == 3)) {
       _errors[key] = errors;
-    } else if (status != 2 || prev != 2) {
+    } else if (status != prev || (status != 2 && status != 3)) {
       _errors.remove(key);
     }
-    // Re-asserting yellow without new error detail (e.g. a cumulative
+    // Re-asserting yellow/red without new error detail (e.g. a cumulative
     // snapshot merge) keeps the stored detail: absent evidence never erases
     // existing evidence. Detail only clears when the verdict itself changes.
   }
@@ -100,8 +101,13 @@ class HighlightStore {
   ]) =>
       setWordStatus(surah, ayah, wordIndex, 2, errors);
 
-  void markRed(int surah, int ayah, int wordIndex) =>
-      setWordStatus(surah, ayah, wordIndex, 3);
+  void markRed(
+    int surah,
+    int ayah,
+    int wordIndex, [
+    List<rq.ReciterError>? errors,
+  ]) =>
+      setWordStatus(surah, ayah, wordIndex, 3, errors);
 
   void markNeutral(int surah, int ayah, int wordIndex) =>
       setWordStatus(surah, ayah, wordIndex, 4);
@@ -131,7 +137,8 @@ class HighlightStore {
       getWordStatus(surah, ayah, wordIndex) > 0;
 
   List<rq.ReciterError>? errorsFor(int surah, int ayah, int wordIndex) {
-    if (!isYellow(surah, ayah, wordIndex)) return null;
+    final status = getWordStatus(surah, ayah, wordIndex);
+    if (status != 2 && status != 3) return null;
     return _errors[QuranCoordinate.packWordKey(surah, ayah, wordIndex)];
   }
 
@@ -237,6 +244,587 @@ class HighlightingController extends rq.HighlightingController {
   // catch-up in [_ingestEngineState].
   ({int surah, int ayah})? _lastIngestedCoordinate;
 
+  // Live ASR slice tracking for pinpointing red-word reading mistakes
+  final rq.QuranDictationMatcher _wordLocator = rq.QuranDictationMatcher();
+  String _lastAsrSnapshot = '';
+  int _asrConsumedOffset = 0;
+  String _lastGreenPhonemeTail = '';
+  final List<({int surah, int ayah, int word0})> _pendingRedWords = [];
+
+  void _resetAsrErrorTracking() {
+    _lastAsrSnapshot = '';
+    _asrConsumedOffset = 0;
+    _lastGreenPhonemeTail = '';
+    _pendingRedWords.clear();
+  }
+
+  void _syncAsrSnapshot() {
+    final String currentAsr = super.debugRecognizedText.value;
+    if (currentAsr != _lastAsrSnapshot) {
+      if (currentAsr.length < _asrConsumedOffset ||
+          (_asrConsumedOffset > 0 &&
+              !currentAsr.startsWith(
+                  _lastAsrSnapshot.substring(0, _asrConsumedOffset)))) {
+        _asrConsumedOffset = 0;
+      }
+      _lastAsrSnapshot = currentAsr;
+    }
+  }
+
+  String _getWordPhoneme(rq.QuranVerse verse, int w0) {
+    final int pIdx = (w0 >= 0 && w0 < verse.wordMap.length)
+        ? verse.wordMap[w0]
+        : w0;
+    if (pIdx >= 0 && pIdx < verse.phonemeWords.length) {
+      return verse.phonemeWords[pIdx];
+    }
+    return '';
+  }
+
+  void _consumeMatchedGreenWord(rq.QuranVerse verse, int w0) {
+    // Skip re-consuming if this Uthmani word shares the same phoneme slot as w0 - 1 (Wasl/Idgham merge).
+    if (w0 > 0 &&
+        w0 < verse.wordMap.length &&
+        verse.wordMap[w0] == verse.wordMap[w0 - 1]) {
+      return;
+    }
+
+    final String refPhoneme = _getWordPhoneme(verse, w0);
+    if (refPhoneme.isEmpty) {
+      if (_pendingRedWords.isNotEmpty) {
+        _finalizePendingRedWords('');
+      }
+      return;
+    }
+
+    final String currentAsr = _lastAsrSnapshot;
+    if (_asrConsumedOffset >= currentAsr.length) {
+      if (_pendingRedWords.isNotEmpty) {
+        _finalizePendingRedWords('');
+      }
+      _lastGreenPhonemeTail = refPhoneme.length > 3
+          ? refPhoneme.substring(refPhoneme.length - 3)
+          : refPhoneme;
+      return;
+    }
+
+    final String unconsumed = currentAsr.substring(_asrConsumedOffset);
+    var match = _wordLocator.matchWord(
+      asrText: unconsumed,
+      asrTimestamps: const [],
+      fullPhonemes: refPhoneme,
+      refStart: 0,
+      refEnd: refPhoneme.length,
+      config: config,
+      isTajweed: false,
+    );
+
+    if ((match == null || match.isPartial) &&
+        w0 + 1 < verse.uthmaniWords.length) {
+      final String nextPhoneme = _getWordPhoneme(verse, w0 + 1);
+      if (nextPhoneme.isNotEmpty && nextPhoneme != refPhoneme) {
+        final String merged = '$refPhoneme$nextPhoneme';
+        final mergedMatch = _wordLocator.matchWord(
+          asrText: unconsumed,
+          asrTimestamps: const [],
+          fullPhonemes: merged,
+          refStart: 0,
+          refEnd: merged.length,
+          config: config,
+          isTajweed: false,
+        );
+        if (mergedMatch != null &&
+            !mergedMatch.isPartial &&
+            mergedMatch.tokensConsumed > 0) {
+          match = mergedMatch;
+        }
+      }
+    }
+
+    if (match != null && !match.isPartial && match.tokensConsumed > 0) {
+      int relStart = match.tokensConsumed;
+      for (final a in match.trace) {
+        if ((a.opType == 'match' || a.opType == 'replace') &&
+            a.predIdx >= 0 &&
+            a.predIdx < relStart) {
+          relStart = a.predIdx;
+        }
+      }
+      relStart = relStart.clamp(0, match.tokensConsumed);
+      final String heardBetween = unconsumed.substring(0, relStart);
+
+      if (_pendingRedWords.isNotEmpty) {
+        _finalizePendingRedWords(heardBetween);
+      }
+
+      _asrConsumedOffset =
+          (_asrConsumedOffset + match.tokensConsumed).clamp(0, currentAsr.length);
+    } else if (_pendingRedWords.isNotEmpty) {
+      _finalizePendingRedWords('');
+    }
+
+    _lastGreenPhonemeTail = refPhoneme.length > 3
+        ? refPhoneme.substring(refPhoneme.length - 3)
+        : refPhoneme;
+  }
+
+  void _markRedWithAnalysis(int surah, int ayah, int w0, rq.QuranVerse verse) {
+    final engineErrors = super.getWordErrors(ayah, w0, surah: surah);
+    if (engineErrors != null && engineErrors.isNotEmpty) {
+      _store.markRed(surah, ayah, w0, engineErrors);
+      return;
+    }
+
+    // Check if the lookahead green word is already present in the current ASR buffer
+    String preliminaryHeard = '';
+    if (_asrConsumedOffset < _lastAsrSnapshot.length) {
+      final String unconsumed = _lastAsrSnapshot.substring(_asrConsumedOffset);
+      int lookaheadStart = unconsumed.length;
+      for (int skip = 1; skip <= 2 && w0 + skip < verse.uthmaniWords.length; skip++) {
+        final String nextPh = _getWordPhoneme(verse, w0 + skip);
+        if (nextPh.isEmpty) continue;
+        final nextMatch = _wordLocator.matchWord(
+          asrText: unconsumed,
+          asrTimestamps: const [],
+          fullPhonemes: nextPh,
+          refStart: 0,
+          refEnd: nextPh.length,
+          config: config,
+          isTajweed: false,
+        );
+        if (nextMatch != null &&
+            !nextMatch.isPartial &&
+            nextMatch.tokensConsumed > 0) {
+          int relStart = nextMatch.tokensConsumed;
+          for (final a in nextMatch.trace) {
+            if ((a.opType == 'match' || a.opType == 'replace') &&
+                a.predIdx >= 0 &&
+                a.predIdx < relStart) {
+              relStart = a.predIdx;
+            }
+          }
+          lookaheadStart = relStart.clamp(0, unconsumed.length);
+          break;
+        }
+      }
+      preliminaryHeard = unconsumed.substring(0, lookaheadStart);
+    }
+
+    final initialErrors = _analyzeRedWordErrors(
+      verse: verse,
+      word0: w0,
+      heardRaw: preliminaryHeard,
+      previousPhonemeTail: _lastGreenPhonemeTail,
+    );
+    _store.markRed(surah, ayah, w0, initialErrors);
+    _pendingRedWords.add((surah: surah, ayah: ayah, word0: w0));
+  }
+
+  void _finalizePendingRedWords(String heardBetween) {
+    if (_pendingRedWords.isEmpty) return;
+    final pending = List<({int surah, int ayah, int word0})>.from(_pendingRedWords);
+    _pendingRedWords.clear();
+
+    if (pending.length == 1) {
+      final item = pending.first;
+      final verse = repository.getVerse(item.surah, item.ayah);
+      if (verse != null && _store.isRed(item.surah, item.ayah, item.word0)) {
+        final errs = _analyzeRedWordErrors(
+          verse: verse,
+          word0: item.word0,
+          heardRaw: heardBetween,
+          previousPhonemeTail: _lastGreenPhonemeTail,
+        );
+        _store.markRed(item.surah, item.ayah, item.word0, errs);
+      }
+      return;
+    }
+
+    // Multiple consecutive red words: attach any non-empty spoken fragment to the
+    // best-matching word (or the last one) and mark the rest as omitted.
+    final String cleanedHeard = _stripLeftoverTail(heardBetween, _lastGreenPhonemeTail);
+    int bestTargetIdx = -1;
+    double bestNorm = double.infinity;
+
+    if (cleanedHeard.isNotEmpty) {
+      for (int idx = 0; idx < pending.length; idx++) {
+        final item = pending[idx];
+        final verse = repository.getVerse(item.surah, item.ayah);
+        if (verse == null) continue;
+        final refPh = _getWordPhoneme(verse, item.word0);
+        if (refPh.isEmpty) continue;
+        final norm = _computeNormalizedEditDistance(cleanedHeard, refPh);
+        if (norm < bestNorm) {
+          bestNorm = norm;
+          bestTargetIdx = idx;
+        }
+      }
+      if (bestTargetIdx == -1) {
+        bestTargetIdx = pending.length - 1;
+      }
+    }
+
+    for (int idx = 0; idx < pending.length; idx++) {
+      final item = pending[idx];
+      final verse = repository.getVerse(item.surah, item.ayah);
+      if (verse == null || !_store.isRed(item.surah, item.ayah, item.word0)) {
+        continue;
+      }
+      final errs = _analyzeRedWordErrors(
+        verse: verse,
+        word0: item.word0,
+        heardRaw: idx == bestTargetIdx ? cleanedHeard : '',
+        previousPhonemeTail: _lastGreenPhonemeTail,
+      );
+      _store.markRed(item.surah, item.ayah, item.word0, errs);
+    }
+  }
+
+  static bool _isZeroCostOrHarakah(int code) =>
+      code == 0x064E ||
+      code == 0x064F ||
+      code == 0x0650 ||
+      code == 0x064B ||
+      code == 0x064C ||
+      code == 0x064D ||
+      code == 0x0651 ||
+      code == 0x0652 ||
+      code == 0x0686 ||
+      code == 0x06DC ||
+      code == 0x0619 ||
+      code == 0x06EA ||
+      code == 0x0640;
+
+  static String _stripLeftoverTail(String raw, String previousTail) {
+    final s = raw.replaceAll(' ', '').trim();
+    if (s.isEmpty) return '';
+
+    bool hasRealLetter = false;
+    for (int i = 0; i < s.length; i++) {
+      if (!_isZeroCostOrHarakah(s.codeUnitAt(i))) {
+        hasRealLetter = true;
+        break;
+      }
+    }
+    if (!hasRealLetter) return '';
+
+    if (s.length <= 2 && previousTail.isNotEmpty && previousTail.endsWith(s)) {
+      return '';
+    }
+    return s;
+  }
+
+  double _computeNormalizedEditDistance(String heard, String ref) {
+    final int m = heard.length;
+    final int n = ref.length;
+    if (m == 0 || n == 0 || m > 40 || n > 40) return 1.0;
+    final int stride = n + 1;
+    final dp = List<double>.filled((m + 1) * stride, 0.0);
+    for (int j = 1; j <= n; j++) {
+      dp[j] = dp[j - 1] +
+          rq.PhoneticCostEngine.getDeletionCost(ref, j - 1, 1.0, 0.25);
+    }
+    for (int i = 1; i <= m; i++) {
+      dp[i * stride] = dp[(i - 1) * stride] +
+          rq.PhoneticCostEngine.getInsertionCost(heard, i - 1, 1.0, 0.25);
+    }
+    for (int i = 1; i <= m; i++) {
+      final aCode = heard.codeUnitAt(i - 1);
+      for (int j = 1; j <= n; j++) {
+        final rCode = ref.codeUnitAt(j - 1);
+        final sub = dp[(i - 1) * stride + j - 1] +
+            rq.PhoneticCostEngine.getSubstitutionCost(aCode, rCode, 0.25);
+        final del = dp[i * stride + j - 1] +
+            rq.PhoneticCostEngine.getDeletionCost(ref, j - 1, 1.0, 0.25);
+        final ins = dp[(i - 1) * stride + j] +
+            rq.PhoneticCostEngine.getInsertionCost(heard, i - 1, 1.0, 0.25);
+        dp[i * stride + j] = math.min(sub, math.min(del, ins));
+      }
+    }
+    return dp[m * stride + n] / math.max(1, n);
+  }
+
+  List<rq.ReciterError> _analyzeRedWordErrors({
+    required rq.QuranVerse verse,
+    required int word0,
+    required String heardRaw,
+    required String previousPhonemeTail,
+  }) {
+    final String uthmaniWord =
+        (word0 >= 0 && word0 < verse.uthmaniWords.length)
+            ? verse.uthmaniWords[word0]
+            : '';
+    final String refPhoneme = _getWordPhoneme(verse, word0);
+    final String heard = _stripLeftoverTail(heardRaw, previousPhonemeTail);
+
+    if (heard.isEmpty) {
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.delete,
+          expectedPh: uthmaniWord,
+          predictedPh: '',
+        ),
+      ];
+    }
+
+    if (refPhoneme.isEmpty) {
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.replace,
+          expectedPh: uthmaniWord,
+          predictedPh: heard,
+        ),
+      ];
+    }
+
+    if (heard.length > 40 ||
+        refPhoneme.length > 40 ||
+        heard.length > refPhoneme.length * 3 + 4) {
+      final clipped = heard.length > 24 ? '${heard.substring(0, 24)}…' : heard;
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.replace,
+          expectedPh: uthmaniWord,
+          predictedPh: clipped,
+        ),
+      ];
+    }
+
+    // Global DP alignment between heard phonemes and expected word phonemes
+    final int m = heard.length;
+    final int n = refPhoneme.length;
+    final int stride = n + 1;
+    final dp = List<double>.filled((m + 1) * stride, 0.0);
+    final bt = List<int>.filled((m + 1) * stride, 0);
+
+    for (int j = 1; j <= n; j++) {
+      dp[j] = dp[j - 1] +
+          rq.PhoneticCostEngine.getDeletionCost(refPhoneme, j - 1, 1.0, 0.25);
+      bt[j] = 1; // delete
+    }
+    for (int i = 1; i <= m; i++) {
+      dp[i * stride] = dp[(i - 1) * stride] +
+          rq.PhoneticCostEngine.getInsertionCost(heard, i - 1, 1.0, 0.25);
+      bt[i * stride] = 2; // insert
+    }
+
+    for (int i = 1; i <= m; i++) {
+      final int aCode = heard.codeUnitAt(i - 1);
+      final int row = i * stride;
+      final int prev = (i - 1) * stride;
+      final double insCost =
+          rq.PhoneticCostEngine.getInsertionCost(heard, i - 1, 1.0, 0.25);
+      for (int j = 1; j <= n; j++) {
+        final int rCode = refPhoneme.codeUnitAt(j - 1);
+        final double sub = dp[prev + j - 1] +
+            rq.PhoneticCostEngine.getSubstitutionCost(aCode, rCode, 0.25);
+        final double del = dp[row + j - 1] +
+            rq.PhoneticCostEngine.getDeletionCost(refPhoneme, j - 1, 1.0, 0.25);
+        final double ins = dp[prev + j] + insCost;
+
+        if (sub <= del && sub <= ins) {
+          dp[row + j] = sub;
+          bt[row + j] = 0;
+        } else if (del <= ins) {
+          dp[row + j] = del;
+          bt[row + j] = 1;
+        } else {
+          dp[row + j] = ins;
+          bt[row + j] = 2;
+        }
+      }
+    }
+
+    int effN = 0;
+    for (int j = 0; j < n; j++) {
+      final int code = refPhoneme.codeUnitAt(j);
+      if (_isZeroCostOrHarakah(code)) continue;
+      if (j > 0 &&
+          code == refPhoneme.codeUnitAt(j - 1) &&
+          rq.PhoneticCostEngine.isMaddVowel(code)) {
+        continue;
+      }
+      effN++;
+    }
+    final double normCost = dp[m * stride + n] / math.max(1, effN);
+
+    // If the spoken sound is a completely different word, show whole-word comparison
+    if (normCost > 0.65) {
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.replace,
+          expectedPh: uthmaniWord,
+          predictedPh: heard,
+        ),
+      ];
+    }
+
+    // Traceback alignment steps
+    final List<({int op, int refIdx, int predIdx})> trace = [];
+    int ci = m;
+    int cj = n;
+    while (ci > 0 || cj > 0) {
+      if (ci == 0) {
+        trace.add((op: 1, refIdx: cj - 1, predIdx: -1));
+        cj--;
+      } else if (cj == 0) {
+        trace.add((op: 2, refIdx: -1, predIdx: ci - 1));
+        ci--;
+      } else {
+        final int op = bt[ci * stride + cj];
+        if (op == 0) {
+          trace.add((op: 0, refIdx: cj - 1, predIdx: ci - 1));
+          ci--;
+          cj--;
+        } else if (op == 1) {
+          trace.add((op: 1, refIdx: cj - 1, predIdx: -1));
+          cj--;
+        } else {
+          trace.add((op: 2, refIdx: -1, predIdx: ci - 1));
+          ci--;
+        }
+      }
+    }
+    final reversedTrace = trace.reversed.toList();
+
+    // Group refPhoneme into consonant+harakah spans & collect aligned predictions
+    final List<rq.ReciterError> detailed = [];
+    int cursor = 0;
+    while (cursor < n) {
+      final int baseCode = refPhoneme.codeUnitAt(cursor);
+      int spanEnd = cursor + 1;
+
+      if (rq.PhoneticCostEngine.isMaddVowel(baseCode)) {
+        while (spanEnd < n && refPhoneme.codeUnitAt(spanEnd) == baseCode) {
+          spanEnd++;
+        }
+      } else if (spanEnd < n && refPhoneme.codeUnitAt(spanEnd) == baseCode) {
+        while (spanEnd < n && refPhoneme.codeUnitAt(spanEnd) == baseCode) {
+          spanEnd++;
+        }
+      }
+      while (spanEnd < n && _isZeroCostOrHarakah(refPhoneme.codeUnitAt(spanEnd))) {
+        spanEnd++;
+      }
+
+      final String spanRef = refPhoneme.substring(cursor, spanEnd);
+      final StringBuffer predBuf = StringBuffer();
+      for (final step in reversedTrace) {
+        if (step.refIdx >= cursor &&
+            step.refIdx < spanEnd &&
+            step.predIdx >= 0 &&
+            step.predIdx < m) {
+          predBuf.write(heard[step.predIdx]);
+        }
+      }
+      final String spanPred = predBuf.toString();
+
+      if (!_isZeroCostOrHarakah(baseCode)) {
+        if (spanPred.isEmpty) {
+          detailed.add(
+            rq.ReciterError(
+              errorType: rq.ErrorCategory.normal,
+              speechErrorType: rq.SpeechErrorType.delete,
+              expectedPh: spanRef,
+              predictedPh: '',
+            ),
+          );
+        } else {
+          final int predBase = spanPred.codeUnitAt(0);
+          if (baseCode != predBase &&
+              !rq.PhoneticCostEngine.isEquivalentGlyph(predBase, baseCode)) {
+            detailed.add(
+              rq.ReciterError(
+                errorType: rq.ErrorCategory.normal,
+                speechErrorType: rq.SpeechErrorType.replace,
+                expectedPh: spanRef,
+                predictedPh: spanPred,
+              ),
+            );
+          } else {
+            final String refVowels = _extractHarakat(spanRef);
+            final String predVowels = _extractHarakat(spanPred);
+            final bool isTerminalWaqf = spanEnd == n && predVowels.isEmpty;
+            if (!isTerminalWaqf && refVowels != predVowels) {
+              detailed.add(
+                rq.ReciterError(
+                  errorType: rq.ErrorCategory.tashkeel,
+                  speechErrorType: rq.SpeechErrorType.replace,
+                  expectedPh: spanRef,
+                  predictedPh: spanPred,
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      cursor = spanEnd;
+    }
+
+    // Also capture pure consonant insertions
+    final StringBuffer insertBuf = StringBuffer();
+    void flushInsert() {
+      if (insertBuf.isEmpty) return;
+      final ins = insertBuf.toString();
+      insertBuf.clear();
+      bool hasConsonant = false;
+      for (int i = 0; i < ins.length; i++) {
+        if (!_isZeroCostOrHarakah(ins.codeUnitAt(i))) {
+          hasConsonant = true;
+          break;
+        }
+      }
+      if (hasConsonant) {
+        detailed.add(
+          rq.ReciterError(
+            errorType: rq.ErrorCategory.normal,
+            speechErrorType: rq.SpeechErrorType.insert,
+            expectedPh: '',
+            predictedPh: ins,
+          ),
+        );
+      }
+    }
+
+    for (final step in reversedTrace) {
+      if (step.op == 2 && step.predIdx >= 0 && step.predIdx < m) {
+        insertBuf.write(heard[step.predIdx]);
+      } else {
+        flushInsert();
+      }
+    }
+    flushInsert();
+
+    if (detailed.isEmpty || detailed.length > 3) {
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.replace,
+          expectedPh: uthmaniWord,
+          predictedPh: heard,
+        ),
+      ];
+    }
+
+    return detailed;
+  }
+
+  static String _extractHarakat(String text) {
+    final sb = StringBuffer();
+    for (int i = 0; i < text.length; i++) {
+      final c = text.codeUnitAt(i);
+      if (c == 0x064E || c == 0x064F || c == 0x0650) {
+        sb.writeCharCode(c);
+      }
+    }
+    return sb.toString();
+  }
+
   void _beginRetarget() => _isRetargeting = true;
 
   void _endRetarget() {
@@ -294,6 +882,8 @@ class HighlightingController extends rq.HighlightingController {
     final int surah = targetSurah;
     if (surah == 0) return;
 
+    _syncAsrSnapshot();
+
     // Coordinate-advance catch-up. The package writes the next ayah into the
     // coordinate BEFORE notifying: an ayah's last-word event both commits the
     // word and advances the coordinate in the same synchronous block, so
@@ -345,12 +935,14 @@ class HighlightingController extends rq.HighlightingController {
 
       // Word has no verdict yet in store: check engine
       if (super.isWordGreen(ayah, w0, surah: surah)) {
+        _consumeMatchedGreenWord(verse, w0);
         _store.markGreen(surah, ayah, w0);
       } else if (super.isWordYellow(ayah, w0, surah: surah)) {
+        _consumeMatchedGreenWord(verse, w0);
         final errors = super.getWordErrors(ayah, w0, surah: surah);
         _store.markYellow(surah, ayah, w0, errors);
       } else if (super.isWordRed(ayah, w0, surah: surah)) {
-        _store.markRed(surah, ayah, w0);
+        _markRedWithAnalysis(surah, ayah, w0, verse);
       } else if (super.isWordNeutral(ayah, w0, surah: surah)) {
         _store.markNeutral(surah, ayah, w0);
       } else if (super.completedAyahsFor(surah).contains(ayah)) {
@@ -380,7 +972,18 @@ class HighlightingController extends rq.HighlightingController {
     final int surah = targetSurah;
     if (surah == 0) return;
 
+    _syncAsrSnapshot();
+
     _ingestEngineState();
+    _syncAsrSnapshot();
+
+    if (_pendingRedWords.isNotEmpty) {
+      final String remaining = (_asrConsumedOffset < _lastAsrSnapshot.length)
+          ? _lastAsrSnapshot.substring(_asrConsumedOffset)
+          : '';
+      _finalizePendingRedWords(remaining);
+      _asrConsumedOffset = _lastAsrSnapshot.length;
+    }
 
     final verse = repository.getVerse(surah, ayah);
     if (verse != null && verse.uthmaniWords.isNotEmpty) {
@@ -389,8 +992,10 @@ class HighlightingController extends rq.HighlightingController {
 
       if (lastWordStatus == 0) {
         if (super.isWordGreen(ayah, lastWordIdx, surah: surah)) {
+          _consumeMatchedGreenWord(verse, lastWordIdx);
           _store.markGreen(surah, ayah, lastWordIdx);
         } else if (super.isWordYellow(ayah, lastWordIdx, surah: surah)) {
+          _consumeMatchedGreenWord(verse, lastWordIdx);
           _store.markYellow(
             surah,
             ayah,
@@ -398,7 +1003,12 @@ class HighlightingController extends rq.HighlightingController {
             super.getWordErrors(ayah, lastWordIdx, surah: surah),
           );
         } else if (super.isWordRed(ayah, lastWordIdx, surah: surah)) {
-          _store.markRed(surah, ayah, lastWordIdx);
+          _markRedWithAnalysis(surah, ayah, lastWordIdx, verse);
+          final String remaining = (_asrConsumedOffset < _lastAsrSnapshot.length)
+              ? _lastAsrSnapshot.substring(_asrConsumedOffset)
+              : '';
+          _finalizePendingRedWords(remaining);
+          _asrConsumedOffset = _lastAsrSnapshot.length;
         } else if (transcribedText != null && transcribedText.isNotEmpty) {
           final cleanTrans = _cleanArabicEndpoint(transcribedText);
           final lastWordClean = _cleanArabicEndpoint(verse.uthmaniWords[lastWordIdx]);
@@ -417,7 +1027,12 @@ class HighlightingController extends rq.HighlightingController {
           }
           if (prevWordsRead) {
             if (super.isWordRed(ayah, lastWordIdx, surah: surah)) {
-              _store.markRed(surah, ayah, lastWordIdx);
+              _markRedWithAnalysis(surah, ayah, lastWordIdx, verse);
+              final String remaining = (_asrConsumedOffset < _lastAsrSnapshot.length)
+                  ? _lastAsrSnapshot.substring(_asrConsumedOffset)
+                  : '';
+              _finalizePendingRedWords(remaining);
+              _asrConsumedOffset = _lastAsrSnapshot.length;
             } else {
               _store.markGreen(surah, ayah, lastWordIdx);
             }
@@ -540,6 +1155,7 @@ class HighlightingController extends rq.HighlightingController {
     bool clearTargetSurah = true,
   }) async {
     _manualTargetSurah = surah;
+    _resetAsrErrorTracking();
     if (!preserveOtherSurahStates) {
       _store.clearAllExceptSurah(surah);
     }
@@ -644,6 +1260,10 @@ class HighlightingController extends rq.HighlightingController {
         }
       } else if (st == 3) {
         redWords.add(w0);
+        final errs = _store.errorsFor(surah, ayah, w0);
+        if (errs != null && errs.isNotEmpty) {
+          (wordErrors ??= {})[w0] = errs;
+        }
       }
     }
 
@@ -662,6 +1282,7 @@ class HighlightingController extends rq.HighlightingController {
     // any running audio playback.
     _manualTargetSurah = surah;
     activeAyah.value = ayah;
+    _resetAsrErrorTracking();
     _audioSurah = null;
     _audioAyah = null;
     _audioWordIndex = null;
@@ -757,8 +1378,26 @@ class HighlightingController extends rq.HighlightingController {
   List<rq.ReciterError>? getWordErrors(int ayah, int wordIndex, {int? surah}) {
     final s = surah ?? targetSurah;
     final list = _store.errorsFor(s, ayah, wordIndex);
-    if (list == null || list.isEmpty) return null;
-    return list.map((e) => hydrateRemoteError(s, ayah, wordIndex, e)).toList();
+    if (list != null && list.isNotEmpty) {
+      return list.map((e) => hydrateRemoteError(s, ayah, wordIndex, e)).toList();
+    }
+    if (isWordRed(ayah, wordIndex, surah: s)) {
+      final verse = repository.getVerse(s, ayah);
+      final wordText = (verse != null &&
+              wordIndex >= 0 &&
+              wordIndex < verse.uthmaniWords.length)
+          ? verse.uthmaniWords[wordIndex]
+          : '';
+      return [
+        rq.ReciterError(
+          errorType: rq.ErrorCategory.normal,
+          speechErrorType: rq.SpeechErrorType.delete,
+          expectedPh: wordText,
+          predictedPh: '',
+        ),
+      ];
+    }
+    return null;
   }
 
   @override
@@ -925,7 +1564,11 @@ class HighlightingController extends rq.HighlightingController {
       changed = true;
     }
     for (final w in redWords) {
-      _store.markRed(surah, ayah, w);
+      final errList = errors?[w];
+      final hydratedList = errList != null
+          ? errList.map((e) => hydrateRemoteError(surah, ayah, w, e)).toList()
+          : null;
+      _store.markRed(surah, ayah, w, hydratedList);
       changed = true;
     }
 
@@ -1136,6 +1779,7 @@ class HighlightingController extends rq.HighlightingController {
   void clearHighlightsFromAyah(int startAyah, {int? surah}) {
     final s = surah ?? targetSurah;
     _store.clearSurahFromAyah(s, startAyah);
+    _resetAsrErrorTracking();
     super.clearHighlightsFromAyah(startAyah);
     globalRevision.value++;
     notifyListeners();
@@ -1144,6 +1788,7 @@ class HighlightingController extends rq.HighlightingController {
   @override
   void clearHighlightsForSurah(int surah) {
     _store.clearSurah(surah);
+    _resetAsrErrorTracking();
     super.clearHighlightsForSurah(surah);
     globalRevision.value++;
     notifyListeners();
@@ -1210,10 +1855,42 @@ class HighlightingController extends rq.HighlightingController {
   }
 
   @override
+  void reset() {
+    _resetAsrErrorTracking();
+    super.reset();
+  }
+
+  @override
+  void resumeTracking() {
+    _resetAsrErrorTracking();
+    super.resumeTracking();
+  }
+
+  @override
+  void startRecordingSession() {
+    _resetAsrErrorTracking();
+    super.startRecordingSession();
+  }
+
+  @override
+  void finalize() {
+    _syncAsrSnapshot();
+    if (_pendingRedWords.isNotEmpty) {
+      final String remaining = (_asrConsumedOffset < _lastAsrSnapshot.length)
+          ? _lastAsrSnapshot.substring(_asrConsumedOffset)
+          : '';
+      _finalizePendingRedWords(remaining);
+    }
+    _resetAsrErrorTracking();
+    super.finalize();
+  }
+
+  @override
   void clearHighlights() {
     _store.clearAll();
     _remoteActiveWord = null;
     _manualTargetSurah = 0;
+    _resetAsrErrorTracking();
     super.clearHighlights();
     globalRevision.value++;
     notifyListeners();
@@ -1694,6 +2371,7 @@ abstract final class QuranInteractionService {
   /// Handles tapping a Quranic word:
   /// - Yellow word: always can be pressed directly and never selects the ayah,
   ///   UNLESS the user is in idle mode (not recording), where it requires ayah selection first.
+  /// - Red word: always opens the reading mistake explanation dialog immediately on tap.
   /// - Word play: always requires ayah selection first, UNLESS in a Maglis session
   ///   as the listener while another user is recording.
   static void handleWordTap({
@@ -1713,17 +2391,18 @@ abstract final class QuranInteractionService {
 
     final bool isYellow =
         controller.isWordYellow(ayah, wordIndex, surah: surah);
+    final bool isRed =
+        controller.isWordRed(ayah, wordIndex, surah: surah);
     final errors = overrideErrors ??
-        (isYellow
+        ((isYellow || isRed)
             ? controller.getWordErrors(ayah, wordIndex, surah: surah)
             : null);
-    final bool hasYellowError = errors != null && errors.isNotEmpty;
+    final bool hasWordError = errors != null && errors.isNotEmpty;
 
-    // ── 1. Yellow Word ──
-    // Always can be pressed and never selects the ayah, UNLESS the user is in idle mode (not recording).
-    if (hasYellowError) {
+    // ── 1. Yellow / Red Error Word ──
+    if (hasWordError) {
       final bool isIdle = !isRecording && !controller.isRemoteReciting;
-      if (isIdle && !isAlreadySelected) {
+      if (!isRed && isIdle && !isAlreadySelected) {
         selectAyah(
           surah: surah,
           ayah: ayah,
@@ -1733,7 +2412,9 @@ abstract final class QuranInteractionService {
         return;
       }
 
-      AppState.instance.markTajweedWordClicked();
+      if (isYellow) {
+        AppState.instance.markTajweedWordClicked();
+      }
       DialogService.showTajweedError(
         context,
         word: wordText,

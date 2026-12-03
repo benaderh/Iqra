@@ -522,14 +522,15 @@ class _VerseRowState extends State<VerseRow> {
         // In standard recitation, live green ribbons are painted directly on the GPU Canvas by _ActiveWordHighlightPainter.
         // We only scan words here if a Tajweed error (yellow) might change or if blur mode is active.
         final bool isTajweedMode = app.currentMode == AppMode.tajweed;
-        if (isTajweedMode || isBlurEffective) {
-          for (int i = 0; i < wordCount; i++) {
-            if (isTajweedMode && ctrl.isWordYellow(ayah, i, surah: widget.verse.surah)) {
-              wHash = wHash * 31 + (i + 1) * 7;
-            }
-            if (isBlurEffective && ctrl.isWordRead(ayah, i, surah: widget.verse.surah)) {
-              wHash = wHash * 31 + (i + 1) * 17;
-            }
+        for (int i = 0; i < wordCount; i++) {
+          if (isTajweedMode && ctrl.isWordYellow(ayah, i, surah: widget.verse.surah)) {
+            wHash = wHash * 31 + (i + 1) * 7;
+          }
+          if (ctrl.isWordRed(ayah, i, surah: widget.verse.surah)) {
+            wHash = wHash * 31 + (i + 1) * 13;
+          }
+          if (isBlurEffective && ctrl.isWordRead(ayah, i, surah: widget.verse.surah)) {
+            wHash = wHash * 31 + (i + 1) * 17;
           }
         }
         _cachedWordColorsHash = wHash;

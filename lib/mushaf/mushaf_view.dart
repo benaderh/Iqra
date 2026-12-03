@@ -1201,14 +1201,15 @@ class _MushafViewState extends State<MushafView>
     var ayah = w.ayah;
     var wordIndex0 = w.word - 1;
 
-    bool isWordYellow(int a, int w0, int s) =>
-        widget.controller.isWordYellow(a, w0, surah: s);
+    bool isWordError(int a, int w0, int s) =>
+        widget.controller.isWordYellow(a, w0, surah: s) ||
+        widget.controller.isWordRed(a, w0, surah: s);
 
-    // Proximity snap: if tapped adjacent to a yellow word on the same line, snap to it.
-    if (!isWordYellow(ayah, wordIndex0, surah)) {
+    // Proximity snap: if tapped adjacent to a yellow/red error word on the same line, snap to it.
+    if (!isWordError(ayah, wordIndex0, surah)) {
       if (effectiveIndex > 0 &&
           page.words[effectiveIndex - 1].line == w.line &&
-          isWordYellow(
+          isWordError(
             page.words[effectiveIndex - 1].ayah,
             page.words[effectiveIndex - 1].word - 1,
             page.words[effectiveIndex - 1].surah,
@@ -1220,7 +1221,7 @@ class _MushafViewState extends State<MushafView>
         wordIndex0 = w.word - 1;
       } else if (effectiveIndex + 1 < page.words.length &&
           page.words[effectiveIndex + 1].line == w.line &&
-          isWordYellow(
+          isWordError(
             page.words[effectiveIndex + 1].ayah,
             page.words[effectiveIndex + 1].word - 1,
             page.words[effectiveIndex + 1].surah,

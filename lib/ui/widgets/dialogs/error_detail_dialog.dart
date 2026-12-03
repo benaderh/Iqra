@@ -305,8 +305,10 @@ class ErrorDetailDialog extends StatelessWidget {
     required bool isCompact,
   }) {
     final expected = e.expectedPh.isEmpty ? '—' : _cleanPhonetic(e.expectedPh);
-    final predicted = e.predictedPh.isEmpty ? '—' : _cleanPhonetic(e.predictedPh);
+    String predicted = e.predictedPh.isEmpty ? '—' : _cleanPhonetic(e.predictedPh);
     final bool isDurationErr = e.expectedDuration != null && e.actualDuration != null;
+    final bool isWholeWordError =
+        e.expectedPh.isNotEmpty && _isSameBaseWord(e.expectedPh, word);
 
     String title;
     Color accent;
@@ -327,15 +329,34 @@ class ErrorDetailDialog extends StatelessWidget {
       accent = c.info;
       advice = isAr ? e.adviceAr : e.adviceEn;
     } else {
+      accent = c.red;
       if (e.speechErrorType == SpeechErrorType.insert) {
         title = isAr ? 'إضافة حرف زائد' : 'Extra Letter';
+        advice = isAr
+            ? 'تجنب إضافة حرف زائد غير موجود في الكلمة'
+            : 'Avoid adding an extra letter not in the word';
       } else if (e.speechErrorType == SpeechErrorType.delete) {
-        title = isAr ? 'حرف ساقط' : 'Omitted Letter';
+        if (isWholeWordError && e.predictedPh.isEmpty) {
+          title = isAr ? 'كلمة ساقطة' : 'Omitted Word';
+          advice = isAr
+              ? 'لم يتم نطق هذه الكلمة أثناء القراءة، أعد قراءتها من موضعها'
+              : 'This word was skipped during recitation; recite it from its place';
+          predicted = isAr ? 'لم تُقرأ' : 'Skipped';
+        } else {
+          title = isAr ? 'حرف ساقط' : 'Omitted Letter';
+          advice = isAr ? e.adviceAr : e.adviceEn;
+        }
       } else {
-        title = isAr ? 'خطأ في النطق' : 'Pronunciation';
+        if (isWholeWordError && e.predictedPh.isNotEmpty) {
+          title = isAr ? 'خطأ في قراءة الكلمة' : 'Word Mismatch';
+          advice = isAr
+              ? 'نُطِقت الكلمة بشكل مختلف عن الصواب'
+              : 'The word was pronounced differently from the text';
+        } else {
+          title = isAr ? 'خطأ في النطق' : 'Pronunciation';
+          advice = isAr ? e.adviceAr : e.adviceEn;
+        }
       }
-      accent = c.red;
-      advice = isAr ? e.adviceAr : e.adviceEn;
     }
 
     final Color cardBackground = isDark ? c.surfaceHigh : c.surface;
@@ -965,6 +986,21 @@ class ErrorDetailDialog extends StatelessWidget {
     );
 
     return cleaned.trim();
+  }
+
+  static bool _isSameBaseWord(String a, String b) {
+    final normA = _normalizeBase(a);
+    final normB = _normalizeBase(b);
+    return normA.isNotEmpty && normA == normB;
+  }
+
+  static String _normalizeBase(String input) {
+    var s = _cleanPhonetic(input);
+    s = s.replaceAll(RegExp(r'[\u064B-\u0670\u06D6-\u06ED\s]'), '');
+    s = s.replaceAll(RegExp(r'[أإآٱ]'), 'ا');
+    s = s.replaceAll('ى', 'ي');
+    s = s.replaceAll('ة', 'ه');
+    return s;
   }
 }
 

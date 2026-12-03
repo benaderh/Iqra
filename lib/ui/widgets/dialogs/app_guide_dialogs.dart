@@ -88,7 +88,7 @@ class AppGuideDialog extends StatelessWidget {
                     children: [
                       _buildChip(c.green, isAr ? 'أخضر: صحيح' : 'Green: Correct', c, isDark),
                       _buildChip(c.warning, isAr ? 'أصفر: تجويد (اضغط للشرح)' : 'Yellow: Tajweed (tap to view)', c, isDark),
-                      _buildChip(c.red, isAr ? 'أحمر: خطأ' : 'Red: Error', c, isDark),
+                      _buildChip(c.red, isAr ? 'أحمر: خطأ (اضغط للشرح)' : 'Red: Error (tap to view)', c, isDark),
                     ],
                   ),
                 ],

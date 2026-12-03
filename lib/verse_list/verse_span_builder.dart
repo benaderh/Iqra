@@ -49,22 +49,21 @@ class VerseSpanBuilder {
     final bool needsBlurCheck = isBlurEffective && !isAutoScrolling;
 
     // Ultra-fast path for unselected verses:
-    // If the verse is not active, blur mode is not hiding words, no yellow errors, and not in remote session,
+    // If the verse is not active, blur mode is not hiding words, no yellow/red error words, and not in remote session,
     // we do not need per-word TextSpans or word recognizers.
     // Building a single contiguous TextSpan slashes paragraph builder overhead by ~95%!
     if (!isActive && !needsBlurCheck && !controller.isRemoteReciting) {
-      bool hasYellowWord = false;
+      bool hasErrorWord = false;
       final bool isTajweedMode = app.currentMode == AppMode.tajweed;
-      if (isTajweedMode) {
-        for (int i = 0; i < words.length; i++) {
-          if (controller.isWordYellow(ayah, i, surah: surah)) {
-            hasYellowWord = true;
-            break;
-          }
+      for (int i = 0; i < words.length; i++) {
+        if (controller.isWordRed(ayah, i, surah: surah) ||
+            (isTajweedMode && controller.isWordYellow(ayah, i, surah: surah))) {
+          hasErrorWord = true;
+          break;
         }
       }
 
-      if (!hasYellowWord) {
+      if (!hasErrorWord) {
         return [
           TextSpan(
             text: words.join(' '),
@@ -112,12 +111,14 @@ class VerseSpanBuilder {
       TapGestureRecognizer? recognizer;
       if (enableGestures) {
         final bool isYellow = controller.isWordYellow(ayah, wordIdx, surah: surah);
+        final bool isRed = controller.isWordRed(ayah, wordIdx, surah: surah);
+        final bool isErrorWord = isYellow || isRed;
         final bool canTapWord =
-            isActive || isYellow || controller.isRemoteReciting;
+            isActive || isErrorWord || controller.isRemoteReciting;
         if (canTapWord) {
           recognizer = TapGestureRecognizer()
             ..onTap = () {
-              if (isYellow) {
+              if (isErrorWord) {
                 onWordErrorTap(ayah, wordIdx, word);
               } else {
                 onWordAudioTap?.call(ayah, wordIdx);
