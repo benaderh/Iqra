@@ -66,7 +66,7 @@ abstract final class QuranImageService {
   }
 
   /// Ensures storage access: returns immediately if internal QuranHW already has images,
-  /// otherwise requests Android storage permissions when needed.
+  /// otherwise requests scoped media/storage permission only on legacy Android (< 13).
   static Future<bool> ensurePermission() async {
     if (kIsWeb || !Platform.isAndroid) return true;
     try {
@@ -76,15 +76,7 @@ abstract final class QuranImageService {
         return true;
       }
 
-      if (await Permission.manageExternalStorage.isGranted) return true;
       if (await Permission.storage.isGranted) return true;
-
-      final resManage = await Permission.manageExternalStorage.request();
-      if (resManage.isGranted) {
-        _hasScanned = false;
-        return true;
-      }
-
       final resStorage = await Permission.storage.request();
       if (resStorage.isGranted) {
         _hasScanned = false;

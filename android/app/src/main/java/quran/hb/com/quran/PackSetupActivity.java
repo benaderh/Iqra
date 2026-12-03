@@ -7,8 +7,6 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -34,8 +32,8 @@ import java.util.zip.ZipInputStream;
 
 /**
  * Automatic offline pack installer launched when QuranHW resources are missing.
- * Downloads compressed packs into app-private filesDir/QuranHW (no storage permissions needed)
- * or lets the user point to an existing /storage/emulated/0/QuranHW folder.
+ * Downloads compressed packs into app-private filesDir/QuranHW (zero storage permissions needed)
+ * or lets the user import a local .zip archive via Android's document picker.
  */
 public class PackSetupActivity extends Activity {
 
@@ -46,7 +44,7 @@ public class PackSetupActivity extends Activity {
     public static final String ASR_MODEL_FILE_NAME =
             "v2_zipformer_zipformer_p_arabic_v3.int8.onnx";
 
-    private static final int REQ_MANAGE_STORAGE = 201;
+    private static final int REQ_PICK_ZIP = 202;
 
     private TextView titleView;
     private TextView statusView;
@@ -54,7 +52,7 @@ public class PackSetupActivity extends Activity {
     private ProgressBar progressBar;
     private Button primaryBtn;
     private Button enterAppBtn;
-    private Button useExternalBtn;
+    private Button importZipBtn;
 
     private volatile boolean isRunning = false;
     private volatile boolean isCancelled = false;
@@ -171,60 +169,97 @@ public class PackSetupActivity extends Activity {
         lpEnter.topMargin = dp(12);
         root.addView(enterAppBtn, lpEnter);
 
-        useExternalBtn = new Button(this);
-        useExternalBtn.setText("استخدام مجلد QuranHW الموجود بالهاتف");
-        useExternalBtn.setTextColor(Color.parseColor("#E5E7EB"));
-        useExternalBtn.setBackgroundColor(Color.parseColor("#1F2937"));
-        useExternalBtn.setVisibility(shouldShowExternalButton() ? View.VISIBLE : View.GONE);
-        useExternalBtn.setOnClickListener(new View.OnClickListener() {
+        importZipBtn = new Button(this);
+        importZipBtn.setText("استيراد ملف (.zip) من الهاتف بدون إنترنت");
+        importZipBtn.setTextColor(Color.parseColor("#E5E7EB"));
+        importZipBtn.setBackgroundColor(Color.parseColor("#1F2937"));
+        importZipBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                requestExternalStorageIfNeeded();
+                openLocalZipPicker();
             }
         });
         LinearLayout.LayoutParams lpExt = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lpExt.topMargin = dp(12);
-        root.addView(useExternalBtn, lpExt);
+        root.addView(importZipBtn, lpExt);
 
         setContentView(root);
     }
 
-    private boolean shouldShowExternalButton() {
-        File ext = QuranStorage.getExternalRoot();
-        return ext.exists() || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
-    }
-
-    private void requestExternalStorageIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                try {
-                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                    intent.setData(Uri.parse("package:" + getPackageName()));
-                    startActivityForResult(intent, REQ_MANAGE_STORAGE);
-                } catch (Exception e) {
-                    startActivityForResult(
-                            new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-                            REQ_MANAGE_STORAGE);
-                }
-                return;
-            }
-        }
-        if (QuranStorage.hasEssentialPacks(this)) {
-            isCancelled = true;
-            launchQMain();
-        } else {
-            statusView.setText("مجلد QuranHW الخارجي غير مكتمل؛ جاري التحميل التلقائي...");
-        }
+    private void openLocalZipPicker() {
+        isCancelled = true;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/zip",
+                "application/x-zip-compressed",
+                "application/octet-stream"
+        });
+        startActivityForResult(intent, REQ_PICK_ZIP);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_MANAGE_STORAGE && QuranStorage.hasEssentialPacks(this)) {
-            isCancelled = true;
-            launchQMain();
+        if (requestCode == REQ_PICK_ZIP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            importZipFromUri(data.getData());
         }
+    }
+
+    private void importZipFromUri(final Uri uri) {
+        isRunning = true;
+        isCancelled = false;
+        primaryBtn.setVisibility(View.GONE);
+        statusView.setText("جاري استيراد الملف المضغوط...");
+        detailView.setText("يرجى الانتظار...");
+        progressBar.setIndeterminate(true);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File rootDir = QuranStorage.getInternalRoot(PackSetupActivity.this);
+                if (!rootDir.exists()) rootDir.mkdirs();
+                InputStream in = null;
+                boolean ok = false;
+                try {
+                    in = getContentResolver().openInputStream(uri);
+                    if (in != null) {
+                        extractZipStreamSafely(in, rootDir);
+                        ok = true;
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    try { if (in != null) in.close(); } catch (Exception ignored) {}
+                }
+                final boolean success = ok;
+                isRunning = false;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        progressBar.setIndeterminate(false);
+                        if (!success) {
+                            statusView.setText("تعذر استيراد الملف");
+                            detailView.setText("تأكد من أن الملف بصيغة .zip صالحة.");
+                            primaryBtn.setVisibility(View.VISIBLE);
+                            return;
+                        }
+                        if (QuranStorage.hasEssentialPacks(PackSetupActivity.this)) {
+                            enterAppBtn.setVisibility(View.VISIBLE);
+                        }
+                        if (QuranStorage.hasAllOfflinePacks(PackSetupActivity.this)) {
+                            launchQMain();
+                        } else {
+                            statusView.setText("تم الاستيراد بنجاح!");
+                            detailView.setText("يمكنك استيراد باقي الملفات أو إكمال التحميل عبر الإنترنت.");
+                            primaryBtn.setVisibility(View.VISIBLE);
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 
     private List<PackItem> buildMissingPackQueue() {
@@ -455,15 +490,35 @@ public class PackSetupActivity extends Activity {
     }
 
     private void extractZipSafely(File zipFile, File targetRoot) throws IOException {
+        FileInputStream fis = new FileInputStream(zipFile);
+        try {
+            extractZipStreamSafely(fis, targetRoot);
+        } finally {
+            fis.close();
+        }
+    }
+
+    private void extractZipStreamSafely(InputStream rawStream, File targetRoot) throws IOException {
         String canonicalRoot = targetRoot.getCanonicalPath() + File.separator;
         ZipInputStream zis = null;
         try {
-            zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile), 65536));
+            zis = new ZipInputStream(new BufferedInputStream(rawStream, 65536));
             byte[] buf = new byte[65536];
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 if (isCancelled) break;
-                File outFile = new File(targetRoot, entry.getName());
+                String relName = entry.getName().replace('\\', '/');
+                if (relName.startsWith("QuranHW/")) {
+                    relName = relName.substring("QuranHW/".length());
+                } else if ("QuranHW".equals(relName)) {
+                    zis.closeEntry();
+                    continue;
+                }
+                if (relName.isEmpty()) {
+                    zis.closeEntry();
+                    continue;
+                }
+                File outFile = new File(targetRoot, relName);
                 String canonicalOut = outFile.getCanonicalPath();
                 if (!canonicalOut.startsWith(canonicalRoot)) {
                     throw new SecurityException("Blocked unsafe zip entry: " + entry.getName());

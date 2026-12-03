@@ -32,9 +32,11 @@ public final class QuranStorage {
 
     public static boolean canReadExternalStorage(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return Environment.isExternalStorageManager();
+            return false;
         }
-        return true;
+        return Build.VERSION.SDK_INT < 23
+                || context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
     /**

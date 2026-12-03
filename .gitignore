@@ -94,6 +94,9 @@ secrets/
 *.p8
 *.mobileprovision
 *.p12
+*.jks
+*.keystore
+android/key.properties
 ios/ExportOptionsCI.plist.local
 
 # fastlane run artifacts
