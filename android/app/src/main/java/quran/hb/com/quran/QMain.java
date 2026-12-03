@@ -71,7 +71,7 @@ public class QMain extends Activity {
 	int bar = 0;
 	int ctlAudio = 0;
 	//byte[] image;
-	String sora, Riwaya, RiwayaExel, RiwayaAudio;
+	String sora, Riwaya = "HA", RiwayaExel, RiwayaAudio;
 	//public final static int LOOPS = 1000;
 	//public QPagerAdapter adapter;
 	//public ViewPager pager;
@@ -174,39 +174,9 @@ public class QMain extends Activity {
 		}
 
 
-		File myFolder = new File(Environment.getExternalStorageDirectory(), "QuranHW");
+		File myFolder = QuranStorage.getPreferredRoot(this);
 		if (!myFolder.exists()) {
-			myFolder.mkdir();
-			try {
-				(new File(myFolder + "/.nomedia")).createNewFile();
-			} catch (IOException e) {
-				e.printStackTrace();
-			}
-	    }
-
-
-		myFolder = new File(Environment.getExternalStorageDirectory()+"/QuranHW/", "HI");
-		if (!myFolder.exists()) {
-			myFolder.mkdir();
-			CopyAssetsHI();
-		}
-
-		myFolder = new File(Environment.getExternalStorageDirectory()+"/QuranHW/", "HA");
-		if (!myFolder.exists()) {
-			myFolder.mkdir();
-			CopyAssetsHA();
-		}
-
-		myFolder = new File(Environment.getExternalStorageDirectory()+"/QuranHW/", "WI");
-		if (!myFolder.exists()) {
-			myFolder.mkdir();
-			CopyAssetsWI();
-		}
-
-		myFolder = new File(Environment.getExternalStorageDirectory()+"/QuranHW/", "WA");
-		if (!myFolder.exists()) {
-			myFolder.mkdir();
-			CopyAssetsWA();
+			myFolder.mkdirs();
 		}
 		Cursor curI;
 		db.opendatabase();
@@ -252,7 +222,7 @@ public class QMain extends Activity {
 
 
 		if (lastR == 1) {
-			Riwaya = "/QuranHW/HA/";
+			Riwaya = "HA";
 			btnH.setTypeface(null, Typeface.BOLD);
 			btnH.setTextColor(Color.parseColor("#ffffff"));
 			btnW.setTypeface(null, Typeface.NORMAL);
@@ -261,7 +231,7 @@ public class QMain extends Activity {
 			adapter = new QImage(QMain.this, currentImagePaths);
 			adapter.setPageListener(pageListener);
 		} else {
-			Riwaya = "/QuranHW/WA/";
+			Riwaya = "WA";
 			btnH.setTypeface(null, Typeface.NORMAL);
 			btnH.setTextColor(Color.parseColor("#aea7a7"));
 			btnW.setTypeface(null, Typeface.BOLD);
@@ -491,7 +461,7 @@ public class QMain extends Activity {
 				btnW.setTextColor(Color.parseColor("#ffffff"));
 				btnH.setTypeface(null, Typeface.NORMAL);
 				btnH.setTextColor(Color.parseColor("#aea7a7"));
-				Riwaya = "/QuranHW/WA/";
+				Riwaya = "WA";
 				btnJ.setVisibility(View.GONE);
 				btnP.setVisibility(View.GONE);
 				btnS.setVisibility(View.GONE);
@@ -528,7 +498,7 @@ public class QMain extends Activity {
 				btnH.setTextColor(Color.parseColor("#ffffff"));
 				btnW.setTypeface(null, Typeface.NORMAL);
 				btnW.setTextColor(Color.parseColor("#aea7a7"));
-				Riwaya = "/QuranHW/HA/";
+				Riwaya = "HA";
 				btnJ.setVisibility(View.GONE);
 				btnP.setVisibility(View.GONE);
 				btnS.setVisibility(View.GONE);
@@ -622,31 +592,33 @@ public class QMain extends Activity {
 					ringTone.stop();
 					ctlAudio = 0;
 				}
-				//String filePath = Environment.getExternalStorageDirectory()+ "/AudioQ/" + tone_name + ".mp3";
-				//String filePath = Environment.getExternalStorageDirectory()+ "/AudioQ/عصفور.mp3";
-
-				//String filePath = Environment.getExternalStorageDirectory() + RiwayaAudio + sora + ".wav";
-				String filePath = Environment.getExternalStorageDirectory() + Riwaya + sora + ".wav";
-				//String filePath = Environment.getExternalStorageState() + RiwayaAudio+sora+".wav";
+				File audioFile = QuranStorage.findAudioFile(QMain.this, Riwaya, sora);
+				if (audioFile == null) {
+					new android.app.AlertDialog.Builder(QMain.this)
+							.setTitle("ملف التلاوة غير متوفر")
+							.setMessage("لم يتم تحميل ملفات الصوت لهذه السورة بعد. هل تريد إكمال تحميل ملفات التلاوة الآن؟")
+							.setPositiveButton("تحميل الآن", new android.content.DialogInterface.OnClickListener() {
+								@Override
+								public void onClick(android.content.DialogInterface dialog, int which) {
+									startActivity(new Intent(QMain.this, PackSetupActivity.class));
+								}
+							})
+							.setNegativeButton("إلغاء", null)
+							.show();
+					return;
+				}
 				ringTone = new MediaPlayer();
 				try {
-					ringTone.setDataSource(filePath);
-				} catch (IOException e) {
-					e.printStackTrace();
-				}
-				try {
+					ringTone.setDataSource(audioFile.getAbsolutePath());
 					ringTone.prepare();
-				} catch (IOException e) {
+					ringTone.seekTo(pos);
+					ringTone.start();
+					ctlAudio = 1;
+				} catch (Exception e) {
 					e.printStackTrace();
+					ctlAudio = 0;
+					return;
 				}
-				//if (mCurrentPosition > 0) {
-				//	mVideoView.seekTo(mCurrentPosition);
-				ringTone.seekTo(pos);
-				//}
-
-				//mVideoView.start();
-				ringTone.start();
-				ctlAudio = 1;
 				ringTone.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
 					@Override
 					public void onCompletion(MediaPlayer mp) {
@@ -886,125 +858,6 @@ public class QMain extends Activity {
 
 
 
-	private void CopyAssetsHI() {
-		AssetManager assetManager = getAssets();
-		String[] files = null;
-		try {
-			files = assetManager.list("HI");
-		} catch (IOException e) {
-			Log.e("tag", e.getMessage());
-		}
-
-		for (String filename : files) {
-			System.out.println("File name => " + filename);
-			InputStream in = null;
-			OutputStream out = null;
-			try {
-				in = assetManager.open("HI/" + filename);   // if files resides inside the "Files" directory itself
-				out = new FileOutputStream(Environment.getExternalStorageDirectory().toString() + "/QuranHW/HI/" + filename);
-				//out = new FileOutputStream(Environment.getExternalStorageState().toString() +"/AudioQ/" + filename);
-				copyFile(in, out);
-				in.close();
-				in = null;
-				out.flush();
-				out.close();
-				out = null;
-			} catch (Exception e) {
-				Log.e("tag", e.getMessage());
-			}
-		}
-	}
-
-	private void CopyAssetsHA() {
-		AssetManager assetManager = getAssets();
-		String[] files = null;
-		try {
-			files = assetManager.list("HA");
-		} catch (IOException e) {
-			Log.e("tag", e.getMessage());
-		}
-
-		for (String filename : files) {
-			System.out.println("File name => " + filename);
-			InputStream in = null;
-			OutputStream out = null;
-			try {
-				in = assetManager.open("HA/" + filename);   // if files resides inside the "Files" directory itself
-				out = new FileOutputStream(Environment.getExternalStorageDirectory().toString() + "/QuranHW/HA/" + filename);
-				//out = new FileOutputStream(Environment.getExternalStorageState().toString() +"/AudioQ/" + filename);
-				copyFile(in, out);
-				in.close();
-				in = null;
-				out.flush();
-				out.close();
-				out = null;
-			} catch (Exception e) {
-				Log.e("tag", e.getMessage());
-			}
-		}
-	}
-
-
-	private void CopyAssetsWI() {
-		AssetManager assetManager = getAssets();
-		String[] files = null;
-		try {
-			files = assetManager.list("WI");
-		} catch (IOException e) {
-			Log.e("tag", e.getMessage());
-		}
-
-		for (String filename : files) {
-			System.out.println("File name => " + filename);
-			InputStream in = null;
-			OutputStream out = null;
-			try {
-				in = assetManager.open("WI/" + filename);   // if files resides inside the "Files" directory itself
-				out = new FileOutputStream(Environment.getExternalStorageDirectory().toString() + "/QuranHW/WI/" + filename);
-				//out = new FileOutputStream(Environment.getExternalStorageState().toString() +"/AudioQ/" + filename);
-				copyFile(in, out);
-				in.close();
-				in = null;
-				out.flush();
-				out.close();
-				out = null;
-			} catch (Exception e) {
-				Log.e("tag", e.getMessage());
-			}
-		}
-	}
-
-
-	private void CopyAssetsWA() {
-		AssetManager assetManager = getAssets();
-		String[] files = null;
-		try {
-			files = assetManager.list("WA");
-		} catch (IOException e) {
-			Log.e("tag", e.getMessage());
-		}
-
-		for (String filename : files) {
-			System.out.println("File name => " + filename);
-			InputStream in = null;
-			OutputStream out = null;
-			try {
-				in = assetManager.open("WA/" + filename);   // if files resides inside the "Files" directory itself
-				out = new FileOutputStream(Environment.getExternalStorageDirectory().toString() + "/QuranHW/WA/" + filename);
-				//out = new FileOutputStream(Environment.getExternalStorageState().toString() +"/AudioQ/" + filename);
-				copyFile(in, out);
-				in.close();
-				in = null;
-				out.flush();
-				out.close();
-				out = null;
-			} catch (Exception e) {
-				Log.e("tag", e.getMessage());
-			}
-		}
-	}
-
-
 	/**
 	 * Appelé à chaque changement d'orientation (portrait ↔ paysage).
 	 * Grâce à android:configChanges dans le Manifest, l'Activity N'EST PAS recrée :
@@ -1190,25 +1043,18 @@ public class QMain extends Activity {
 
 
 								try {
-									//Workbook wb = Workbook.getWorkbook(new File(Environment.getExternalStorageDirectory().getAbsolutePath() + RiwayaExel));
-									  Workbook wb = Workbook.getWorkbook(new File(Environment.getExternalStorageDirectory().getAbsolutePath() + Riwaya + sora + ".xls"));
-									//Workbook wb = Workbook.getWorkbook(new File(Environment.getExternalStorageState() + RiwayaExel));
-									Sheet s = wb.getSheet(0);
+									File xlsFile = QuranStorage.findXlsFile(QMain.this, Riwaya, sora);
+									if (xlsFile != null) {
+										Workbook wb = Workbook.getWorkbook(xlsFile);
+										Sheet s = wb.getSheet(0);
 
-									//Cell z = s.getCell(3, x1);
-									//sora = z.getContents();
+										Cell z = s.getCell(4, x1);
+										pos = new Integer(z.getContents().toString());
 
-									Cell z = s.getCell(4, x1);
-									pos = new Integer(z.getContents().toString());
-
-									// We don't need ayaI from xls anymore because it's retrieved from SQLite above!
-									//z = s.getCell(5, x1);
-									//ayaI = new Integer(z.getContents().toString());
-
-									z = s.getCell(1, x1);
-									lineI = new Integer(z.getContents().toString());
-
-									//btnS.setText(sora + "  " + pos + "  " + ayaI + "  " + lineI);
+										z = s.getCell(1, x1);
+										lineI = new Integer(z.getContents().toString());
+										wb.close();
+									}
 								} catch (Exception e) {
 								}
 
@@ -1352,7 +1198,9 @@ public class QMain extends Activity {
 	private boolean loadTimings() {
 		tCount = 0;
 		try {
-			Workbook wb = Workbook.getWorkbook(new File(Environment.getExternalStorageDirectory().getAbsolutePath() + Riwaya + sora + ".xls"));
+			File xlsFile = QuranStorage.findXlsFile(QMain.this, Riwaya, sora);
+			if (xlsFile == null) return false;
+			Workbook wb = Workbook.getWorkbook(xlsFile);
 			Sheet sh = wb.getSheet(0);
 			int n = sh.getRows() - 1;      // la ligne 0 est l'en-tete
 			if (n <= 0) {
@@ -1442,8 +1290,12 @@ public class QMain extends Activity {
 						}
 					}
 					// Lancer l'audio de la sourate suivante
-					String filePath = android.os.Environment.getExternalStorageDirectory()
-							+ Riwaya + sora + ".wav";
+					File nextAudioFile = QuranStorage.findAudioFile(QMain.this, Riwaya, sora);
+					if (nextAudioFile == null) {
+						ctlAudio = 0;
+						return;
+					}
+					String filePath = nextAudioFile.getAbsolutePath();
 					if (ringTone != null) {
 						try { ringTone.release(); } catch (Exception ignored) {}
 					}
@@ -1692,16 +1544,6 @@ public class QMain extends Activity {
 			}
 		}
 	}
-
-
-	private void copyFile(InputStream in, OutputStream out) throws IOException {
-		byte[] buffer = new byte[1024];
-		int read;
-		while ((read = in.read(buffer)) != -1) {
-			out.write(buffer, 0, read);
-		}
-	}
-
 
 
 	@Override

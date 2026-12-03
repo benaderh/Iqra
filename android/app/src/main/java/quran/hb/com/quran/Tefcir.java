@@ -50,17 +50,9 @@ public class Tefcir extends Activity {
     // Font helpers
     // ---------------------------------------------------------------
 
-    /** Cherche un fichier de police dans /QuranHW/font/ puis /QuranHW/ (majuscules ou minuscules) */
+    /** Cherche un fichier de police dans QuranHW/font/ puis QuranHW/ (interne ou externe) */
     private File findFont(String... names) {
-        String root = Environment.getExternalStorageDirectory().getAbsolutePath() + "/QuranHW/";
-        String[] dirs = { root + "font/", root + "Font/", root };
-        for (String d : dirs) {
-            for (String n : names) {
-                File f = new File(d + n);
-                if (f.exists()) return f;
-            }
-        }
-        return null;
+        return QuranStorage.findFontFile(this, names);
     }
 
     private void applyWarshFont(int page) {

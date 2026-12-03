@@ -1,34 +1,87 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Supported Quran recitations for external images.
 enum QuranRiwaya { hafs, warsh }
 
-/// Service to locate and serve external Quran page images (Hafs / Warsh)
-/// placed manually by the user in `/storage/emulated/0/QuranHB/` or `/storage/emulated/0/QuranHW/`.
+/// Service to locate and serve Quran page images (Hafs / Warsh)
+/// from app-private `filesDir/QuranHW/` (preferred, permission-free)
+/// or legacy `/storage/emulated/0/QuranHW/` / `/storage/emulated/0/QuranHB/`.
 abstract final class QuranImageService {
-  static const List<String> basePaths = [
+  static const List<String> _legacyBasePaths = [
     '/storage/emulated/0/QuranHW',
     '/storage/emulated/0/QuranHB',
     '/sdcard/QuranHW',
     '/sdcard/QuranHB',
   ];
 
+  static final List<String> _resolvedBasePaths = [];
+  static bool _pathsInitialized = false;
+
+  static List<String> get basePaths {
+    if (_resolvedBasePaths.isNotEmpty) return _resolvedBasePaths;
+    return _legacyBasePaths;
+  }
+
   static final Map<int, File> _hafsCache = {};
   static final Map<int, File> _warshCache = {};
   static bool _hasScanned = false;
 
-  /// Ensures Android storage permissions are requested and granted at runtime.
+  /// Resolves app-private QuranHW path (via native QuranStorage & path_provider)
+  /// before falling back to legacy external storage paths.
+  static Future<void> initPaths() async {
+    if (kIsWeb || _pathsInitialized) return;
+    final ordered = <String>[];
+
+    if (Platform.isAndroid) {
+      try {
+        const channel = MethodChannel('com.recitequran.app/launch_params');
+        final nativePath = await channel.invokeMethod<String>('getQuranHwPath');
+        if (nativePath != null && nativePath.isNotEmpty && !ordered.contains(nativePath)) {
+          ordered.add(nativePath);
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final internalHw = '${supportDir.path}/QuranHW';
+      if (!ordered.contains(internalHw)) {
+        ordered.add(internalHw);
+      }
+    } catch (_) {}
+
+    for (final p in _legacyBasePaths) {
+      if (!ordered.contains(p)) ordered.add(p);
+    }
+
+    _resolvedBasePaths
+      ..clear()
+      ..addAll(ordered);
+    _pathsInitialized = true;
+    _hasScanned = false;
+  }
+
+  /// Ensures storage access: returns immediately if internal QuranHW already has images,
+  /// otherwise requests Android storage permissions when needed.
   static Future<bool> ensurePermission() async {
     if (kIsWeb || !Platform.isAndroid) return true;
     try {
+      await initPaths();
+      scanFolders();
+      if (_hafsCache.isNotEmpty || _warshCache.isNotEmpty) {
+        return true;
+      }
+
       if (await Permission.manageExternalStorage.isGranted) return true;
       if (await Permission.storage.isGranted) return true;
 
       final resManage = await Permission.manageExternalStorage.request();
       if (resManage.isGranted) {
-        _hasScanned = false; // Re-scan with new permissions
+        _hasScanned = false;
         return true;
       }
 
@@ -73,7 +126,10 @@ abstract final class QuranImageService {
   static void _scanDirectoryInto(Directory dir, Map<int, File> targetMap) {
     try {
       final files = dir.listSync();
-      final pageRegex = RegExp(r'(?:p|page|)?0*(\d{1,3})\.(?:jpg|jpeg|png|webp)', caseSensitive: false);
+      final pageRegex = RegExp(
+        r'(?:p|page|)?0*(\d{1,3})\.(?:webp|jpg|jpeg|png)',
+        caseSensitive: false,
+      );
       for (final entity in files) {
         if (entity is! File) continue;
         final name = entity.uri.pathSegments.isNotEmpty
@@ -83,7 +139,6 @@ abstract final class QuranImageService {
         if (match != null) {
           final pageNum = int.tryParse(match.group(1)!);
           if (pageNum != null && pageNum >= 1 && pageNum <= 608) {
-            // Do not overwrite if already mapped
             targetMap.putIfAbsent(pageNum, () => entity);
           }
         }
@@ -105,7 +160,6 @@ abstract final class QuranImageService {
       return cached;
     }
 
-    // Direct fallback check if not yet discovered
     final candidates = _buildDirectCandidates(page, riwaya);
     for (final path in candidates) {
       try {
@@ -119,7 +173,7 @@ abstract final class QuranImageService {
     return null;
   }
 
-  /// Checks whether external images for [riwaya] are detected on this device.
+  /// Checks whether images for [riwaya] are detected on this device.
   static bool hasExternalImages({QuranRiwaya riwaya = QuranRiwaya.hafs}) {
     if (kIsWeb) return false;
     if (!_hasScanned) {
@@ -143,6 +197,9 @@ abstract final class QuranImageService {
     for (final base in basePaths) {
       for (final f in folders) {
         final dir = f.isEmpty ? base : '$base/$f';
+        list.add('$dir/p$page.webp');
+        list.add('$dir/p$padded3.webp');
+        list.add('$dir/$page.webp');
         list.add('$dir/p$page.jpg');
         list.add('$dir/p$page.png');
         list.add('$dir/p$padded3.jpg');

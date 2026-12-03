@@ -84,6 +84,9 @@ class MainActivity : FlutterActivity() {
                     val page = intent?.getIntExtra("initial_page", -1) ?: -1
                     result.success(page)
                 }
+                "getQuranHwPath" -> {
+                    result.success(quran.hb.com.quran.QuranStorage.getPreferredRoot(this).absolutePath)
+                }
                 "exitRecitation" -> {
                     val page = call.argument<Int>("page") ?: -1
                     if (page > 0) {
