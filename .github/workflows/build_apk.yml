@@ -14,57 +14,21 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Configure DNS for pub.dev and Flutter storage
-        run: |
-          echo "Configuring DNS..."
-          echo "1.1.1.1 pub.dev" | sudo tee -a /etc/hosts
-          echo "1.0.0.1 pub.dev" | sudo tee -a /etc/hosts
-          echo "8.8.8.8 storage.googleapis.com" | sudo tee -a /etc/hosts
-          echo "8.8.4.4 storage.googleapis.com" | sudo tee -a /etc/hosts
-          echo "Testing connectivity to pub.dev..."
-          curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
-          echo "Testing connectivity to storage.googleapis.com..."
-          curl -s -o /dev/null -w "%{http_code}" https://storage.googleapis.com | grep -q "200" && echo "storage.googleapis.com reachable" || echo "WARNING: storage.googleapis.com may not be reachable"
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Flutter via snap
-        run: |
-          echo "Installing Flutter via snap..."
-          sudo snap install flutter --classic
-          flutter --version
-          flutter precache --android
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2.7.0
+        with:
+          channel: 'stable'
+          cache: true
 
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la $ANDROID_HOME
-          echo "Checking platform-tools..."
-          ls -la $ANDROID_HOME/platform-tools/
-          echo "Checking build-tools..."
-          ls -la $ANDROID_HOME/build-tools/
-          echo "Checking NDK..."
-          ls -la $ANDROID_HOME/ndk/ 2>/dev/null || echo "NDK not found at $ANDROID_HOME/ndk/"
-
-      - name: Install dependencies (with retry)
-        run: |
-          for i in {1..3}; do
-            echo "=== Attempt $i: flutter pub get ==="
-            flutter pub get --verbose && break
-            if [ $i -eq 3 ]; then
-              echo "All 3 attempts failed"
-              exit 1
-            fi
-            echo "Waiting 15 seconds before retry..."
-            sleep 15
-          done
+      - name: Install dependencies
+        run: flutter pub get
 
       - name: Configure release signing (if secrets are provided)
         env:
@@ -74,11 +38,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
-            CLEAN_B64=$(printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]')
-            if ! printf '%s' "$CLEAN_B64" | base64 -d > android/app/release.jks 2>/dev/null; then
-              echo "::error::ANDROID_KEYSTORE_BASE64 is invalid base64 (cleaned length: ${#CLEAN_B64}). Re-copy the Base64 of iqra-release.jks into GitHub Secrets."
-              exit 1
-            fi
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.jks
             printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=release.jks\n' \
               "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
             echo "Release keystore configured."
