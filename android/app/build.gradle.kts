@@ -81,16 +81,6 @@ android {
     androidResources {
         noCompress += listOf("onnx", "npy")
     }
-
-    // Dynamic Feature Modules (Play Asset Delivery)
-    dynamicFeatures = listOf(
-        ":pack_fonts",
-        ":pack_hi",
-        ":pack_wi",
-        ":pack_ha_audio",
-        ":pack_wa_audio",
-        ":pack_xls"
-    )
 }
 
 // AGP 9.0: kotlinOptions est supprimé, utiliser compilerOptions
