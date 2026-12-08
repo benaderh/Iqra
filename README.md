@@ -394,3 +394,5 @@ This project and its source code are dedicated solely for the sake of Allah alon
 **هذا من فضل ربي - ربنا تقبل منا انك انت السميع العليم**
 
 </div>
+#   T r i g g e r   r e b u i l d  
+ 
