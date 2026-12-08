@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -22,16 +24,17 @@ jobs:
           java-version: '17'
 
       - name: Set up Flutter SDK
-        uses: flutter/actions/setup-flutter@v1
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
-          channel: 'stable'
           cache: true
 
-      - name: Configure Git safe directory
-        run: git config --global --add safe.directory /github/workspace
+      - name: Verify network connectivity to pub.dev
+        run: |
+          echo "Testing connectivity to pub.dev..."
+          curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
 
-      - name: Install dependencies (with retry and verbose)
+      - name: Install dependencies (with retry)
         run: |
           for i in {1..3}; do
             echo "=== Attempt $i: flutter pub get ==="
