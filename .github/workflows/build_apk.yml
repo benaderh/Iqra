@@ -10,9 +10,6 @@ jobs:
   build-apk:
     name: Build arm64 Release APK
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/cirruslabs/flutter:3.24.0
-      options: --user root
 
     steps:
       - name: Checkout Code
@@ -20,33 +17,37 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java
+      - name: Configure DNS for pub.dev
         run: |
-          apt-get update && apt-get install -y openjdk-17-jdk
-          echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> $GITHUB_ENV
-          echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" >> $GITHUB_PATH
-
-      - name: Set up Android SDK
-        run: |
-          # Install Android SDK cmdline-tools
-          mkdir -p /opt/android-sdk/cmdline-tools
-          cd /opt/android-sdk/cmdline-tools
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          unzip -q commandlinetools-linux-11076708_latest.zip
-          mv cmdline-tools latest
-          rm commandlinetools-linux-11076708_latest.zip
-          echo "ANDROID_HOME=/opt/android-sdk" >> $GITHUB_ENV
-          echo "/opt/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "/opt/android-sdk/platform-tools" >> $GITHUB_PATH
-          # Accept licenses
-          yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-          # Install required platforms and build-tools (let Flutter handle NDK/CMake)
-          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
-
-      - name: Verify network connectivity
-        run: |
-          echo "Testing connectivity..."
+          echo "Configuring DNS..."
+          echo "1.1.1.1 pub.dev" | sudo tee -a /etc/hosts
+          echo "1.0.0.1 pub.dev" | sudo tee -a /etc/hosts
+          echo "8.8.8.8 storage.googleapis.com" | sudo tee -a /etc/hosts
+          echo "Testing connectivity to pub.dev..."
           curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          cache: true
+
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -la $ANDROID_HOME
+          echo "Checking platform-tools..."
+          ls -la $ANDROID_HOME/platform-tools/
+          echo "Checking build-tools..."
+          ls -la $ANDROID_HOME/build-tools/
+          echo "Checking NDK..."
+          ls -la $ANDROID_HOME/ndk/ 2>/dev/null || echo "NDK not found at $ANDROID_HOME/ndk/"
 
       - name: Install dependencies (with retry)
         run: |
