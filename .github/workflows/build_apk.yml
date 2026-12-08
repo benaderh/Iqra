@@ -10,6 +10,9 @@ jobs:
   build-apk:
     name: Build arm64 Release APK
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cirruslabs/flutter:3.24.0
+      options: --user root
 
     steps:
       - name: Checkout Code
@@ -18,20 +21,14 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Flutter SDK
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.0'
-          cache: true
-
-      - name: Verify network connectivity to pub.dev
         run: |
-          echo "Testing connectivity to pub.dev..."
+          apt-get update && apt-get install -y openjdk-17-jdk
+          echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> $GITHUB_ENV
+          echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" >> $GITHUB_PATH
+
+      - name: Verify network connectivity
+        run: |
+          echo "Testing connectivity..."
           curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
 
       - name: Install dependencies (with retry)
