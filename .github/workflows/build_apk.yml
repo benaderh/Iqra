@@ -32,18 +32,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Flutter SDK (manual install)
-        run: |
-          # Install Flutter manually to avoid action issues
-          FLUTTER_VERSION="3.22.0"
-          FLUTTER_DIR="$HOME/flutter"
-          if [ ! -d "$FLUTTER_DIR" ]; then
-            echo "Installing Flutter $FLUTTER_VERSION..."
-            git clone --branch $FLUTTER_VERSION --depth 1 https://github.com/flutter/flutter.git $FLUTTER_DIR
-          fi
-          echo "$FLUTTER_DIR/bin" >> $GITHUB_PATH
-          flutter --version
-          flutter precache --android
+      - name: Set up Flutter SDK
+        uses: flutter-actions/setup-flutter@v1
+        with:
+          channel: 'stable'
+          cache: true
 
       - name: Verify Android SDK
         run: |
