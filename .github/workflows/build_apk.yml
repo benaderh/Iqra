@@ -17,14 +17,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Configure DNS for pub.dev
+      - name: Configure DNS for pub.dev and Flutter storage
         run: |
           echo "Configuring DNS..."
           echo "1.1.1.1 pub.dev" | sudo tee -a /etc/hosts
           echo "1.0.0.1 pub.dev" | sudo tee -a /etc/hosts
           echo "8.8.8.8 storage.googleapis.com" | sudo tee -a /etc/hosts
+          echo "8.8.4.4 storage.googleapis.com" | sudo tee -a /etc/hosts
           echo "Testing connectivity to pub.dev..."
           curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
+          echo "Testing connectivity to storage.googleapis.com..."
+          curl -s -o /dev/null -w "%{http_code}" https://storage.googleapis.com | grep -q "200" && echo "storage.googleapis.com reachable" || echo "WARNING: storage.googleapis.com may not be reachable"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -32,11 +35,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Flutter SDK
-        uses: flutter-actions/setup-flutter@v1
-        with:
-          channel: 'stable'
-          cache: true
+      - name: Install Flutter via snap
+        run: |
+          echo "Installing Flutter via snap..."
+          sudo snap install flutter --classic
+          flutter --version
+          flutter precache --android
 
       - name: Verify Android SDK
         run: |
