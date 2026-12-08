@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,6 +10,7 @@ import 'package:recite_quran/recite_quran.dart';
 
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart' show QuranMetadata;
+import '../core/pad/pad_service.dart';
 import 'web/mushaf_web_storage.dart'
     if (dart.library.js_interop) 'web/mushaf_web_storage_web.dart'
     as web_storage;
@@ -34,7 +34,7 @@ class MushafWordRef {
 
 /// High-performance data provider for the Mushaf layout backed by pristine qvp_flutter.
 /// On Web, manages on-demand CDN streaming, IndexedDB persistence, and pre-rasterization.
-/// On Native, manages isolate archive extraction and local filesystem page access.
+/// On Native, uses Play Asset Delivery (PAD) for on-demand page image access.
 class MushafProvider {
   MushafProvider._();
   static final MushafProvider instance = MushafProvider._();
@@ -55,7 +55,8 @@ class MushafProvider {
   bool _isReady = false;
   bool _isLoading = false;
   Completer<void>? _loadingCompleter;
-  String? _extractedPagesPath;
+  String? _pagesBasePath;
+  bool _usingPad = false;
 
   bool isSyncingSurah = false;
   final ValueNotifier<bool> isPageScrolling = ValueNotifier<bool>(false);
@@ -172,8 +173,32 @@ class MushafProvider {
   /// matching the pure on-demand architecture of quran-engine.
   void startBackgroundMushafCaching() {}
 
-  Future<void> _ensureExtracted({bool force = false}) async {
-    if (kIsWeb || (_extractedPagesPath != null && !force)) return;
+  Future<void> _ensurePagesAvailable({bool force = false, bool hafs = true}) async {
+    if (kIsWeb || (_pagesBasePath != null && !force)) return;
+
+    if (!kIsWeb) {
+      // Use Play Asset Delivery to get pages
+      final padService = PadService.instance;
+      await padService.initialize();
+      final path = await padService.getPagesPath(hafs: hafs);
+      if (path != null) {
+        final dir = Directory(path);
+        if (dir.existsSync()) {
+          _pagesBasePath = path;
+          _usingPad = true;
+          // Exclude from iOS backup
+          if (defaultTargetPlatform == TargetPlatform.iOS) {
+            try {
+              const MethodChannel('com.recitequran.app/storage')
+                  .invokeMethod('excludeFromBackup', {'path': path});
+            } catch (_) {}
+          }
+          return;
+        }
+      }
+    }
+
+    // Fallback to legacy extraction (for backward compatibility)
     try {
       final appDir = await getApplicationSupportDirectory();
       final dir = Directory('${appDir.path}/mushaf_pages');
@@ -184,7 +209,8 @@ class MushafProvider {
           marker.existsSync() &&
           atlasFile.existsSync() &&
           atlasFile.lengthSync() > 0) {
-        _extractedPagesPath = dir.path;
+        _pagesBasePath = dir.path;
+        _usingPad = false;
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
           try {
             const MethodChannel('com.recitequran.app/storage')
@@ -207,7 +233,8 @@ class MushafProvider {
       );
       final targetPath = dir.path;
       await compute(_extractTarXzIsolate, (bytes, targetPath));
-      _extractedPagesPath = targetPath;
+      _pagesBasePath = targetPath;
+      _usingPad = false;
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
         try {
           const MethodChannel('com.recitequran.app/storage')
@@ -215,12 +242,14 @@ class MushafProvider {
         } catch (_) {}
       }
     } catch (e) {
-      debugPrint('Error extracting pages.tar.xz: $e');
+      debugPrint('Error ensuring pages available: $e');
     }
   }
 
   static void _extractTarXzIsolate((Uint8List bytes, String targetPath) args) {
     try {
+      // Import archive package lazily to avoid web compilation issues
+      // This isolate only runs on native platforms
       final tarBytes = XZDecoder().decodeBytes(args.$1);
       final archive = TarDecoder().decodeBytes(tarBytes);
       final outDir = Directory(args.$2);
@@ -288,10 +317,10 @@ class MushafProvider {
         }
       } else {
         _engine ??= QvpEngine.open();
-        await _ensureExtracted(force: force);
+        await _ensurePagesAvailable(force: force);
         if (_atlas == null || force) {
-          final localAtlas = _extractedPagesPath != null
-              ? File('$_extractedPagesPath/atlas.qva')
+          final localAtlas = _pagesBasePath != null
+              ? File('$_pagesBasePath/atlas.qva')
               : null;
           if (localAtlas != null && localAtlas.existsSync()) {
             final atlasBytes = await localAtlas.readAsBytes();
@@ -361,18 +390,27 @@ class MushafProvider {
           }
         }
       } else {
-        var localPage = _extractedPagesPath != null
+        var localPage = _pagesBasePath != null
             ? File(
-                '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}')
+                '$_pagesBasePath/${QuranMetadata.formatPageKey(pageNumber)}')
             : null;
         if (localPage == null ||
             !localPage.existsSync() ||
             localPage.lengthSync() == 0) {
-          await _ensureExtracted(force: true);
-          localPage = _extractedPagesPath != null
-              ? File(
-                  '$_extractedPagesPath/${QuranMetadata.formatPageKey(pageNumber)}')
-              : null;
+          // Try to re-fetch via PAD if using PAD
+          if (_usingPad) {
+            await _ensurePagesAvailable(force: true);
+            localPage = _pagesBasePath != null
+                ? File(
+                    '$_pagesBasePath/${QuranMetadata.formatPageKey(pageNumber)}')
+                : null;
+          } else {
+            await _ensurePagesAvailable(force: true);
+            localPage = _pagesBasePath != null
+                ? File(
+                    '$_pagesBasePath/${QuranMetadata.formatPageKey(pageNumber)}')
+                : null;
+          }
         }
         if (localPage != null &&
             localPage.existsSync() &&

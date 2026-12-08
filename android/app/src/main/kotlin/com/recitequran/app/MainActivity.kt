@@ -18,8 +18,10 @@ import androidx.core.view.WindowCompat
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 // TODO(playstore-fgs): Restore AudioServiceActivity when re-enabling FOREGROUND_SERVICE_MEDIA_PLAYBACK.
 // import com.ryanheise.audioservice.AudioServiceActivity
+import com.recitequran.app.pad.PadMethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -77,6 +79,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // Register PadMethodChannel for Play Asset Delivery
+        PadMethodChannel().onAttachedToEngine(
+            FlutterPlugin.FlutterPluginBinding(
+                flutterEngine,
+                flutterEngine.dartExecutor.binaryMessenger,
+                flutterEngine.renderer,
+                flutterEngine.plugins,
+                flutterEngine.plugins.assetManager,
+                this,
+                flutterEngine.serviceRegistry,
+                null
+            )
+        )
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/launch_params").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -136,7 +152,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MAGLIS_SERVICE_CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessemer, MAGLIS_SERVICE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "startService" -> {
                     // TODO(playstore-fgs): Temporarily no-op while FOREGROUND_SERVICE_MICROPHONE is disabled.
@@ -199,9 +215,9 @@ class MainActivity : FlutterActivity() {
     private fun isPackageInstalled(packageName: String): Boolean {
         return try {
             packageManager.getPackageInfo(packageName, 0)
-            
+
             // Validate that the app was actually installed by Google Play Store.
-            // Sideloaded apps or alternative stores (like MicroG environments) 
+            // Sideloaded apps or alternative stores (like MicroG environments)
             // will crash or fail if Play Core APIs are invoked.
             val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 packageManager.getInstallSourceInfo(context.packageName).installingPackageName
@@ -209,7 +225,7 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 packageManager.getInstallerPackageName(context.packageName)
             }
-            
+
             installer == packageName
         } catch (e: Exception) {
             false

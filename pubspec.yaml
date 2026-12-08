@@ -58,7 +58,6 @@ flutter:
 
   assets:
     - assets/icon/app_icon.png
-    - assets/pages.tar.xz
     - assets/audio_timings/husary/
 
 

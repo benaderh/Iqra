@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.recitequran.app"
-    compileSdk = maxOf(flutter.compileSdkVersion, 37)
+    compileSdk = maxOf(flutter.compileSdkVersion, 34)
     ndkVersion = flutter.ndkVersion
 
     val keystoreProperties = Properties()
@@ -81,6 +81,16 @@ android {
     androidResources {
         noCompress += listOf("onnx", "npy")
     }
+
+    // Dynamic Feature Modules (Play Asset Delivery)
+    dynamicFeatures = listOf(
+        ":pack_fonts",
+        ":pack_hi",
+        ":pack_wi",
+        ":pack_ha_audio",
+        ":pack_wa_audio",
+        ":pack_xls"
+    )
 }
 
 // AGP 9.0: kotlinOptions est supprimé, utiliser compilerOptions
@@ -98,4 +108,12 @@ dependencies {
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.viewpager:viewpager:1.0.0")
+
+    // Play Asset Delivery
+    implementation("com.google.android.play:asset-delivery:2.1.0")
+    implementation("com.google.android.play:asset-delivery-ktx:2.1.0")
+
+    // Kotlin Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.0")
 }

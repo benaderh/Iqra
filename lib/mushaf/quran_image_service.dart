@@ -4,12 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/pad/pad_service.dart';
+
 /// Supported Quran recitations for external images.
 enum QuranRiwaya { hafs, warsh }
 
 /// Service to locate and serve Quran page images (Hafs / Warsh)
-/// from app-private `filesDir/QuranHW/` (preferred, permission-free)
-/// or legacy `/storage/emulated/0/QuranHW/` / `/storage/emulated/0/QuranHB/`.
+/// from Play Asset Delivery (PAD) packs or legacy paths.
 abstract final class QuranImageService {
   static const List<String> _legacyBasePaths = [
     '/storage/emulated/0/QuranHW',
@@ -20,11 +21,7 @@ abstract final class QuranImageService {
 
   static final List<String> _resolvedBasePaths = [];
   static bool _pathsInitialized = false;
-
-  static List<String> get basePaths {
-    if (_resolvedBasePaths.isNotEmpty) return _resolvedBasePaths;
-    return _legacyBasePaths;
-  }
+  static bool _padInitialized = false;
 
   static final Map<int, File> _hafsCache = {};
   static final Map<int, File> _warshCache = {};
@@ -32,9 +29,34 @@ abstract final class QuranImageService {
 
   /// Resolves app-private QuranHW path (via native QuranStorage & path_provider)
   /// before falling back to legacy external storage paths.
+  /// Also initializes Play Asset Delivery if available.
   static Future<void> initPaths() async {
     if (kIsWeb || _pathsInitialized) return;
     final ordered = <String>[];
+
+    // Initialize PAD service
+    if (!_padInitialized && !kIsWeb) {
+      try {
+        await PadService.instance.initialize();
+        _padInitialized = true;
+      } catch (e) {
+        debugPrint('QuranImageService: PAD initialization failed: $e');
+      }
+    }
+
+    // Add PAD paths first (highest priority)
+    if (!kIsWeb) {
+      try {
+        final hafsPath = await PadService.instance.getPagesPath(hafs: true);
+        final warshPath = await PadService.instance.getPagesPath(hafs: false);
+        if (hafsPath != null && !ordered.contains(hafsPath)) {
+          ordered.add(hafsPath);
+        }
+        if (warshPath != null && !ordered.contains(warshPath)) {
+          ordered.add(warshPath);
+        }
+      } catch (_) {}
+    }
 
     if (Platform.isAndroid) {
       try {
@@ -51,6 +73,15 @@ abstract final class QuranImageService {
       final internalHw = '${supportDir.path}/QuranHW';
       if (!ordered.contains(internalHw)) {
         ordered.add(internalHw);
+      }
+    } catch (_) {}
+
+    // Also check mushaf_pages from legacy extraction
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final mushafPages = '${supportDir.path}/mushaf_pages';
+      if (!ordered.contains(mushafPages)) {
+        ordered.add(mushafPages);
       }
     } catch (_) {}
 
@@ -202,5 +233,10 @@ abstract final class QuranImageService {
       }
     }
     return list;
+  }
+
+  static List<String> get basePaths {
+    if (_resolvedBasePaths.isNotEmpty) return _resolvedBasePaths;
+    return _legacyBasePaths;
   }
 }
