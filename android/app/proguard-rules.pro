@@ -28,3 +28,11 @@
 # CRITICAL: Keep native Quran activities, models, views, and helpers safe from R8 shrinking
 -keep class quran.hb.com.quran.** { *; }
 -keepclassmembers class quran.hb.com.quran.** { *; }
+
+# Play Asset Delivery (PAD)
+-keep class com.recitequran.app.pad.** { *; }
+-keepclassmembers class com.recitequran.app.pad.** { *; }
+-dontwarn com.google.android.play.core.assetpacks.**
+
+# Kotlin Coroutines
+-keep class kotlinx.coroutines.** { *; }

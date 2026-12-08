@@ -21,7 +21,6 @@ import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import com.recitequran.app.pad.PadMethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -81,18 +80,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         // Register PadMethodChannel for Play Asset Delivery
-        PadMethodChannel().onAttachedToEngine(
-            FlutterPlugin.FlutterPluginBinding(
-                flutterEngine,
-                flutterEngine.dartExecutor.binaryMessenger,
-                flutterEngine.renderer,
-                flutterEngine.plugins,
-                flutterEngine.plugins.assetManager,
-                this,
-                flutterEngine.serviceRegistry,
-                null
-            )
-        )
+        PadMethodChannel().onAttachedToEngine(flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/launch_params").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -152,7 +140,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessemer, MAGLIS_SERVICE_CHANNEL).setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MAGLIS_SERVICE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "startService" -> {
                     // TODO(playstore-fgs): Temporarily no-op while FOREGROUND_SERVICE_MICROPHONE is disabled.

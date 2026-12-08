@@ -36,6 +36,16 @@ class PadMethodChannel : FlutterPlugin, MethodCallHandler, EventChannel.StreamHa
         eventChannel?.setStreamHandler(this)
     }
 
+    /** Convenience method for registration from MainActivity.configureFlutterEngine */
+    fun onAttachedToEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
+        context = flutterEngine.applicationContext
+        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/pad")
+        methodChannel?.setMethodCallHandler(this)
+
+        eventChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/pad_progress")
+        eventChannel?.setStreamHandler(this)
+    }
+
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null

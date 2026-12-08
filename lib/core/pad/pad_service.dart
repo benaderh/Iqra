@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -78,7 +79,7 @@ class PadService {
   static const EventChannel _eventChannel = EventChannel('com.recitequran.app/pad_progress');
 
   StreamController<PadProgress>? _progressController;
-  StreamSubscription<String>? _eventSubscription;
+  StreamSubscription<dynamic>? _eventSubscription;
   final Map<PadPack, String> _packPaths = {};
   bool _isInitialized = false;
 
@@ -89,8 +90,7 @@ class PadService {
     _eventSubscription = _eventChannel.receiveBroadcastStream().listen(
       (event) {
         try {
-          final json = event as String;
-          final map = _parseJson(json);
+          final map = jsonDecode(event as String) as Map<String, dynamic>;
           final progress = PadProgress.fromJson(map);
           _packPaths[progress.pack] = map['path'] as String? ?? '';
           _progressController?.add(progress);
@@ -101,24 +101,6 @@ class PadService {
       onError: (e) => debugPrint('PadService: Event channel error: $e'),
     );
     _isInitialized = true;
-  }
-
-  Map<String, dynamic> _parseJson(String json) {
-    // Simple JSON parsing without dart:convert dependency for speed
-    final map = <String, dynamic>{};
-    final regex = RegExp(r'"(\w+)":\s*("([^"]*)"|(\d+)|(\d+\.\d+)|(true|false)|(null))');
-    for (final match in regex.allMatches(json)) {
-      final key = match.group(1)!;
-      final value = match.group(3) ?? match.group(4) ?? match.group(5) ?? match.group(6) ?? match.group(7);
-      if (value != null) {
-        if (value == 'true') map[key] = true;
-        else if (value == 'false') map[key] = false;
-        else if (value == 'null') map[key] = null;
-        else if (value.contains('.')) map[key] = double.parse(value);
-        else map[key] = int.tryParse(value) ?? value;
-      }
-    }
-    return map;
   }
 
   /// Stream of download progress updates
