@@ -37,6 +37,12 @@ android {
     }
 }
 
+// Disable Flutter processing for this asset-only dynamic feature module
+flutter {
+    source = "../.."
+    enabled = false
+}
+
 dependencies {
     implementation(project(":app"))
 }

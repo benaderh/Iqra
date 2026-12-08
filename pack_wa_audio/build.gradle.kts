@@ -37,6 +37,11 @@ android {
     }
 }
 
+flutter {
+    source = "../.."
+    enabled = false
+}
+
 dependencies {
     implementation(project(":app"))
 }
