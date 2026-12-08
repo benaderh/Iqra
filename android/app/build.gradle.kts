@@ -98,12 +98,4 @@ dependencies {
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.viewpager:viewpager:1.0.0")
-
-    // Play Asset Delivery
-    implementation("com.google.android.play:asset-delivery:2.1.0")
-    implementation("com.google.android.play:asset-delivery-ktx:2.1.0")
-
-    // Kotlin Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.0")
 }
