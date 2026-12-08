@@ -15,6 +15,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Configure DNS for pub.dev and Flutter storage
+        run: |
+          echo "Configuring DNS..."
+          echo "1.1.1.1 pub.dev" | sudo tee -a /etc/hosts
+          echo "1.0.0.1 pub.dev" | sudo tee -a /etc/hosts
+          echo "8.8.8.8 storage.googleapis.com" | sudo tee -a /etc/hosts
+          echo "8.8.4.4 storage.googleapis.com" | sudo tee -a /etc/hosts
+          echo "Testing connectivity to pub.dev..."
+          curl -s -o /dev/null -w "%{http_code}" https://pub.dev | grep -q "200" && echo "pub.dev reachable" || echo "WARNING: pub.dev may not be reachable"
+          echo "Testing connectivity to storage.googleapis.com..."
+          curl -s -o /dev/null -w "%{http_code}" https://storage.googleapis.com | grep -q "200" && echo "storage.googleapis.com reachable" || echo "WARNING: storage.googleapis.com may not be reachable"
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -27,8 +39,18 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Install dependencies (with retry)
+        run: |
+          for i in {1..3}; do
+            echo "=== Attempt $i: flutter pub get ==="
+            flutter pub get --verbose && break
+            if [ $i -eq 3 ]; then
+              echo "All 3 attempts failed"
+              exit 1
+            fi
+            echo "Waiting 15 seconds before retry..."
+            sleep 15
+          done
 
       - name: Configure release signing (if secrets are provided)
         env:
