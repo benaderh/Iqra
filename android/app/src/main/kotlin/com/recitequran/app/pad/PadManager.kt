@@ -6,31 +6,29 @@ import android.util.Log
 import com.google.android.play.core.assetpacks.AssetPackManager
 import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.google.android.play.core.assetpacks.AssetPackState
-import com.google.android.play.core.assetpacks.AssetPackStatus
-import com.google.android.play.core.tasks.OnFailureListener
-import com.google.android.play.core.tasks.OnSuccessListener
-import com.google.android.play.core.tasks.Task
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.launch
+import com.google.android.play.core.assetpacks.AssetPackStateUpdateListener
+import com.google.android.play.core.assetpacks.model.AssetPackStatus
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Play Asset Delivery Manager for Quran asset packs.
- * Handles on-demand download and access to dynamic feature modules.
+ * Handles on-demand download and access to asset pack modules.
  */
-class PadManager private constructor(private val context: Context) {
+class PadManager private constructor(context: Context) {
 
-    private val assetPackManager: AssetPackManager = AssetPackManagerFactory.create(context)
+    private val assetPackManager: AssetPackManager =
+        AssetPackManagerFactory.getInstance(context.applicationContext)
     private val packPaths = ConcurrentHashMap<String, String>()
-    private val downloadChannels = ConcurrentHashMap<String, Channel<PadProgress>>()
-    private val TAG = "PadManager"
+    private val activeListeners = CopyOnWriteArrayList<AssetPackStateUpdateListener>()
 
     companion object {
-        @Volatile private var INSTANCE: PadManager? = null
+        private const val TAG = "PadManager"
+
+        @Volatile
+        private var INSTANCE: PadManager? = null
+
         fun getInstance(context: Context): PadManager {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: PadManager(context.applicationContext).also { INSTANCE = it }
@@ -38,8 +36,8 @@ class PadManager private constructor(private val context: Context) {
         }
     }
 
-    /** Asset pack names matching dynamic feature module names */
-    enum class Pack(override val name: String, val essential: Boolean) {
+    /** Asset pack names matching dynamic feature / asset pack module names */
+    enum class Pack(val packName: String, val essential: Boolean) {
         FONTS("pack_fonts", true),
         HI("pack_hi", true),
         WI("pack_wi", true),
@@ -56,6 +54,15 @@ class PadManager private constructor(private val context: Context) {
                 WA_AUDIO -> com.recitequran.app.R.string.pad_downloading_wa_audio
                 XLS -> com.recitequran.app.R.string.pad_downloading_xls
             }
+
+        companion object {
+            fun fromPackName(value: String): Pack? {
+                return values().firstOrNull {
+                    it.packName.equals(value, ignoreCase = true) ||
+                        it.name.equals(value, ignoreCase = true)
+                }
+            }
+        }
     }
 
     /** Progress callback for download */
@@ -63,119 +70,159 @@ class PadManager private constructor(private val context: Context) {
         val pack: Pack,
         val status: PadStatus,
         val progress: Float = 0f,
-        val bytesDownloaded: Long = 0,
-        val totalBytes: Long = 0,
-        val errorMessage: String? = null
+        val bytesDownloaded: Long = 0L,
+        val totalBytes: Long = 0L,
+        val errorMessage: String? = null,
+        val path: String? = null
     )
 
-    enum class PadStatus {
-        PENDING, DOWNLOADING, COMPLETED, FAILED, CANCELLED, ALREADY_INSTALLED
+    enum class PadStatus(val wireName: String) {
+        PENDING("pending"),
+        DOWNLOADING("downloading"),
+        COMPLETED("completed"),
+        FAILED("failed"),
+        CANCELLED("cancelled"),
+        ALREADY_INSTALLED("alreadyInstalled")
     }
 
     /** Check if a pack is already installed/available */
     fun isPackInstalled(pack: Pack): Boolean {
         return try {
-            val state = assetPackManager.getPackLocation(pack.name)
-            state != null && File(state).exists()
+            val assetsPath = assetPackManager.getPackLocation(pack.packName)?.assetsPath()
+            assetsPath != null && File(assetsPath).exists()
         } catch (e: Exception) {
+            Log.w(TAG, "isPackInstalled(${pack.packName}) failed", e)
             false
         }
     }
 
     /** Get the local path for an installed pack */
     fun getPackPath(pack: Pack): String? {
-        return packPaths[pack.name] ?: run {
-            try {
-                val path = assetPackManager.getPackLocation(pack.name)
-                path?.let { packPaths[pack.name] = it }
-                path
-            } catch (e: Exception) {
-                null
+        return packPaths[pack.packName] ?: try {
+            val assetsPath = assetPackManager.getPackLocation(pack.packName)?.assetsPath()
+            if (assetsPath != null) {
+                packPaths[pack.packName] = assetsPath
             }
+            assetsPath
+        } catch (e: Exception) {
+            Log.w(TAG, "getPackPath(${pack.packName}) failed", e)
+            null
         }
     }
 
     /** Request download of a pack with progress updates */
-    fun requestPack(pack: Pack): ReceiveChannel<PadProgress> {
-        val channel = Channel<PadProgress>(Channel.UNLIMITED)
-        downloadChannels[pack.name] = channel
+    fun requestPack(pack: Pack, onProgress: (PadProgress) -> Unit) {
+        if (isPackInstalled(pack)) {
+            onProgress(
+                PadProgress(
+                    pack = pack,
+                    status = PadStatus.ALREADY_INSTALLED,
+                    progress = 1f,
+                    path = getPackPath(pack)
+                )
+            )
+            return
+        }
 
-        CoroutineScope(Dispatchers.IO).launch {
-            if (isPackInstalled(pack)) {
-                channel.send(PadProgress(pack, PadStatus.ALREADY_INSTALLED, 1f))
-                channel.close()
-                return@launch
-            }
+        onProgress(PadProgress(pack = pack, status = PadStatus.PENDING))
 
-            channel.send(PadProgress(pack, PadStatus.PENDING))
+        lateinit var listener: AssetPackStateUpdateListener
+        listener = AssetPackStateUpdateListener { state: AssetPackState ->
+            if (state.name() != pack.packName) return@AssetPackStateUpdateListener
 
-            val task: Task<Void> = assetPackManager.fetch(pack.name)
-            val stateUpdatedListener = assetPackManager.packStates
-                .filter { it.name() == pack.name }
-                .subscribe { state ->
-                    when (state.status()) {
-                        AssetPackStatus.DOWNLOADING -> {
-                            val progress = if (state.totalBytesToDownload() > 0) {
-                                state.bytesDownloaded().toFloat() / state.totalBytesToDownload()
-                            } else 0f
-                            channel.send(PadProgress(
-                                pack,
-                                PadStatus.DOWNLOADING,
-                                progress,
-                                state.bytesDownloaded(),
-                                state.totalBytesToDownload()
-                            ))
-                        }
-                        AssetPackStatus.COMPLETED -> {
-                            val path = assetPackManager.getPackLocation(pack.name)
-                            path?.let { packPaths[pack.name] = it }
-                            channel.send(PadProgress(pack, PadStatus.COMPLETED, 1f))
-                            channel.close()
-                        }
-                        AssetPackStatus.FAILED -> {
-                            val error = state.errorCode().toString()
-                            channel.send(PadProgress(pack, PadStatus.FAILED, errorMessage = error))
-                            channel.close()
-                        }
-                        AssetPackStatus.CANCELED -> {
-                            channel.send(PadProgress(pack, PadStatus.CANCELLED))
-                            channel.close()
-                        }
-                    }
+            when (state.status()) {
+                AssetPackStatus.PENDING -> {
+                    onProgress(PadProgress(pack = pack, status = PadStatus.PENDING))
                 }
-
-            task.addOnSuccessListener {
-                // Success handled by state listener
-            }.addOnFailureListener { e ->
-                if (channel.isOpenForSend) {
-                    channel.send(PadProgress(pack, PadStatus.FAILED, errorMessage = e.message))
-                    channel.close()
+                AssetPackStatus.DOWNLOADING, AssetPackStatus.TRANSFERRING -> {
+                    val total = state.totalBytesToDownload()
+                    val downloaded = state.bytesDownloaded()
+                    val progress = if (total > 0L) downloaded.toFloat() / total else 0f
+                    onProgress(
+                        PadProgress(
+                            pack = pack,
+                            status = PadStatus.DOWNLOADING,
+                            progress = progress,
+                            bytesDownloaded = downloaded,
+                            totalBytes = total
+                        )
+                    )
                 }
+                AssetPackStatus.COMPLETED -> {
+                    val assetsPath = getPackPath(pack)
+                    unregisterListenerSafe(listener)
+                    onProgress(
+                        PadProgress(
+                            pack = pack,
+                            status = PadStatus.COMPLETED,
+                            progress = 1f,
+                            bytesDownloaded = state.totalBytesToDownload(),
+                            totalBytes = state.totalBytesToDownload(),
+                            path = assetsPath
+                        )
+                    )
+                }
+                AssetPackStatus.FAILED -> {
+                    unregisterListenerSafe(listener)
+                    onProgress(
+                        PadProgress(
+                            pack = pack,
+                            status = PadStatus.FAILED,
+                            errorMessage = "AssetPack error code: ${state.errorCode()}"
+                        )
+                    )
+                }
+                AssetPackStatus.CANCELED -> {
+                    unregisterListenerSafe(listener)
+                    onProgress(PadProgress(pack = pack, status = PadStatus.CANCELLED))
+                }
+                else -> Unit
             }
         }
 
-        return channel
+        activeListeners.add(listener)
+        assetPackManager.registerListener(listener)
+
+        assetPackManager.fetch(listOf(pack.packName))
+            .addOnFailureListener { e ->
+                unregisterListenerSafe(listener)
+                onProgress(
+                    PadProgress(
+                        pack = pack,
+                        status = PadStatus.FAILED,
+                        errorMessage = e.message ?: "Failed to fetch ${pack.packName}"
+                    )
+                )
+            }
     }
 
     /** Request multiple packs sequentially */
-    fun requestPacks(packs: List<Pack>): ReceiveChannel<PadProgress> {
-        val channel = Channel<PadProgress>(Channel.UNLIMITED)
+    fun requestPacks(packs: List<Pack>, onProgress: (PadProgress) -> Unit) {
+        if (packs.isEmpty()) return
 
-        CoroutineScope(Dispatchers.IO).launch {
-            for (pack in packs) {
-                val packChannel = requestPack(pack)
-                for (progress in packChannel) {
-                    channel.send(progress)
-                    if (progress.status == PadStatus.FAILED) {
-                        channel.close()
-                        return@launch
-                    }
+        fun next(index: Int) {
+            if (index >= packs.size) return
+            requestPack(packs[index]) { progress ->
+                onProgress(progress)
+                if (progress.status == PadStatus.COMPLETED ||
+                    progress.status == PadStatus.ALREADY_INSTALLED
+                ) {
+                    next(index + 1)
                 }
             }
-            channel.close()
         }
 
-        return channel
+        next(0)
+    }
+
+    private fun unregisterListenerSafe(listener: AssetPackStateUpdateListener) {
+        if (activeListeners.remove(listener)) {
+            try {
+                assetPackManager.unregisterListener(listener)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to unregister listener", e)
+            }
+        }
     }
 
     /** Get all essential packs */
@@ -188,9 +235,19 @@ class PadManager private constructor(private val context: Context) {
 
     /** Cancel all ongoing downloads */
     fun cancelAll() {
-        assetPackManager.cancel()
-        downloadChannels.values.forEach { it.close() }
-        downloadChannels.clear()
+        try {
+            assetPackManager.cancel(Pack.values().map { it.packName })
+        } catch (e: Exception) {
+            Log.w(TAG, "cancelAll failed", e)
+        }
+        val listeners = activeListeners.toList()
+        activeListeners.clear()
+        listeners.forEach { listener ->
+            try {
+                assetPackManager.unregisterListener(listener)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /** Get list of all installed packs */

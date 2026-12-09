@@ -1,18 +1,15 @@
 package com.recitequran.app.pad
 
-import android.app.Activity
 import android.content.Context
-import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -25,7 +22,7 @@ class PadMethodChannel : FlutterPlugin, MethodCallHandler, EventChannel.StreamHa
     private var methodChannel: MethodChannel? = null
     private var eventChannel: EventChannel? = null
     private var eventSink: EventChannel.EventSink? = null
-    private val TAG = "PadMethodChannel"
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -37,7 +34,7 @@ class PadMethodChannel : FlutterPlugin, MethodCallHandler, EventChannel.StreamHa
     }
 
     /** Convenience method for registration from MainActivity.configureFlutterEngine */
-    fun onAttachedToEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
+    fun onAttachedToEngine(flutterEngine: FlutterEngine) {
         context = flutterEngine.applicationContext
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/pad")
         methodChannel?.setMethodCallHandler(this)
@@ -56,36 +53,35 @@ class PadMethodChannel : FlutterPlugin, MethodCallHandler, EventChannel.StreamHa
     }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
-        val padManager = context?.let { PadManager.getInstance(it) } ?: return
+        val padManager = context?.let { PadManager.getInstance(it) } ?: run {
+            result.error("UNAVAILABLE", "Context is not attached", null)
+            return
+        }
 
         when (call.method) {
             "getInstalledPacks" -> {
-                val packs = padManager.getInstalledPacks().map { it.name }
+                val packs = padManager.getInstalledPacks().map { it.packName }
                 result.success(packs)
             }
             "getMissingEssentialPacks" -> {
-                val packs = padManager.getMissingEssentialPacks().map { it.name }
+                val packs = padManager.getMissingEssentialPacks().map { it.packName }
                 result.success(packs)
             }
             "isPackInstalled" -> {
-                val packName = call.argument<String>("packName") ?: return
-                val pack = PadManager.Pack.valueOf(packName.uppercase())
+                val pack = parsePackArg(call, result) ?: return
                 result.success(padManager.isPackInstalled(pack))
             }
             "getPackPath" -> {
-                val packName = call.argument<String>("packName") ?: return
-                val pack = PadManager.Pack.valueOf(packName.uppercase())
-                val path = padManager.getPackPath(pack)
-                result.success(path)
+                val pack = parsePackArg(call, result) ?: return
+                result.success(padManager.getPackPath(pack))
             }
             "requestPack" -> {
-                val packName = call.argument<String>("packName") ?: return
-                val pack = PadManager.Pack.valueOf(packName.uppercase())
-                requestPackWithProgress(padManager, pack)
+                val pack = parsePackArg(call, result) ?: return
+                padManager.requestPack(pack) { progress -> sendProgress(progress) }
                 result.success(true)
             }
             "requestEssentialPacks" -> {
-                requestPacksWithProgress(padManager, padManager.essentialPacks)
+                padManager.requestPacks(padManager.essentialPacks) { progress -> sendProgress(progress) }
                 result.success(true)
             }
             "cancelAll" -> {
@@ -96,35 +92,33 @@ class PadMethodChannel : FlutterPlugin, MethodCallHandler, EventChannel.StreamHa
         }
     }
 
-    private fun requestPackWithProgress(padManager: PadManager, pack: PadManager.Pack) {
-        CoroutineScope(Dispatchers.IO).launch {
-            val channel = padManager.requestPack(pack)
-            for (progress in channel) {
-                sendProgress(progress)
-            }
+    private fun parsePackArg(call: MethodCall, result: Result): PadManager.Pack? {
+        val packName = call.argument<String>("packName")
+        if (packName.isNullOrBlank()) {
+            result.error("INVALID_ARG", "Missing packName argument", null)
+            return null
         }
-    }
-
-    private fun requestPacksWithProgress(padManager: PadManager, packs: List<PadManager.Pack>) {
-        CoroutineScope(Dispatchers.IO).launch {
-            val channel = padManager.requestPacks(packs)
-            for (progress in channel) {
-                sendProgress(progress)
-            }
+        val pack = PadManager.Pack.fromPackName(packName)
+        if (pack == null) {
+            result.error("INVALID_PACK", "Unknown pack: $packName", null)
+            return null
         }
+        return pack
     }
 
     private fun sendProgress(progress: PadManager.PadProgress) {
-        eventSink?.let { sink ->
-            val json = JSONObject().apply {
-                put("pack", progress.pack.name)
-                put("status", progress.status.name)
-                put("progress", progress.progress)
-                put("bytesDownloaded", progress.bytesDownloaded)
-                put("totalBytes", progress.totalBytes)
-                progress.errorMessage?.let { put("errorMessage", it) }
-            }
-            sink.success(json.toString())
+        val json = JSONObject().apply {
+            put("pack", progress.pack.packName)
+            put("status", progress.status.wireName)
+            put("progress", progress.progress.toDouble())
+            put("bytesDownloaded", progress.bytesDownloaded)
+            put("totalBytes", progress.totalBytes)
+            progress.errorMessage?.let { put("errorMessage", it) }
+            progress.path?.let { put("path", it) }
+        }.toString()
+
+        mainHandler.post {
+            eventSink?.success(json)
         }
     }
 

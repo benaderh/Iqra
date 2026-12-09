@@ -32,6 +32,7 @@
 # Play Asset Delivery (PAD)
 -keep class com.recitequran.app.pad.** { *; }
 -keepclassmembers class com.recitequran.app.pad.** { *; }
+-keep class com.google.android.play.core.assetpacks.** { *; }
 -dontwarn com.google.android.play.core.assetpacks.**
 
 # Kotlin Coroutines
