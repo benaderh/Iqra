@@ -80,7 +80,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         // Register PadMethodChannel for Play Asset Delivery
-        PadMethodChannel().onAttachedToEngine(flutterEngine)
+        PadMethodChannel().onAttachedToEngine(applicationContext, flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.recitequran.app/launch_params").setMethodCallHandler { call, result ->
             when (call.method) {
