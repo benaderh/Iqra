@@ -262,6 +262,16 @@ public class ContinuousPageView extends ScrollView {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && oldw > 0 && w != oldw && imagePaths != null && !imagePaths.isEmpty()) {
+            final int targetIdx = (currentIndex >= 0) ? currentIndex : Math.max(0, pendingStart);
+            post(new Runnable() {
+                @Override
+                public void run() {
+                    startMeasurePageHeight(targetIdx);
+                }
+            });
+            return;
+        }
         if (h > 0 && pageHeightPx > 0) loadVisiblePages();
     }
 

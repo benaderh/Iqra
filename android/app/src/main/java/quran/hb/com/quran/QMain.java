@@ -887,6 +887,8 @@ public class QMain extends Activity {
 	@Override
 	public void onConfigurationChanged(Configuration newConfig) {
 		super.onConfigurationChanged(newConfig);
+		applyFullscreen();
+		updateScreenDimensions();
 
 		if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
 			// ----- Passage en PAYSAGE -----

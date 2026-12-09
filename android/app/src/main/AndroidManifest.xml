@@ -38,8 +38,9 @@
 
         <activity
             android:name="quran.hb.com.quran.QMain"
-            android:configChanges="orientation|screenSize"
-            android:theme="@android:style/Theme.Holo.NoActionBar.Fullscreen" />
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize"
+            android:screenOrientation="user"
+            android:theme="@android:style/Theme.Holo.NoActionBar" />
 
         <activity
             android:name="quran.hb.com.quran.PackSetupActivity"
@@ -59,6 +60,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:taskAffinity=""
+            android:screenOrientation="user"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"

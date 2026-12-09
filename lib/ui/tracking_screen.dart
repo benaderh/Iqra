@@ -536,15 +536,15 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
-  Widget _buildTopBar(ThemeColors c, AppState app, double topSafe) {
+  Widget _buildTopBar(ThemeColors c, AppState app, double topSafe, double safeLeft, double safeRight) {
     final bool isVisible = _showBars || widget.isRecording;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOutCubic,
       top: isVisible ? topSafe : -80.0,
-      left: 0,
-      right: 0,
+      left: safeLeft,
+      right: safeRight,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: isVisible ? 1.0 : 0.0,
@@ -689,6 +689,16 @@ class _TrackingScreenState extends State<TrackingScreen>
                               _pausedRecordingForListen = false;
                               _setRecording(true);
                             }
+                          } else if (widget.isLoadingEngine) {
+                            app.showBanner(
+                              const AppBannerInfo(
+                                id: 'model_loading',
+                                messageAr: 'جاري تحميل وتجهيز نموذج التلاوة الذكي...',
+                                messageEn: 'Downloading & preparing AI voice model...',
+                                icon: Icons.downloading_rounded,
+                                customDuration: Duration(seconds: 2),
+                              ),
+                            );
                           } else if (!widget.isRecording) {
                             _setRecording(true);
                           } else {
@@ -800,7 +810,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
-  Widget _buildBottomBar(ThemeColors c, AppState app, double bottomSafe) {
+  Widget _buildBottomBar(ThemeColors c, AppState app, double bottomSafe, double safeLeft, double safeRight) {
     final bool isVisible = _showBars || widget.isRecording;
 
     return AnimatedPositioned(
@@ -809,8 +819,8 @@ class _TrackingScreenState extends State<TrackingScreen>
       bottom: (!app.isMushafMode && _isAutoScrolling.value)
           ? -90.0 - bottomSafe
           : (isVisible ? bottomSafe : -90.0 - bottomSafe),
-      left: 0,
-      right: 0,
+      left: safeLeft,
+      right: safeRight,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: (!app.isMushafMode && _isAutoScrolling.value)
@@ -945,6 +955,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     final bottom = MediaQuery.paddingOf(context).bottom;
     final top = MediaQuery.paddingOf(context).top;
     final safeLeft = MediaQuery.paddingOf(context).left;
+    final safeRight = MediaQuery.paddingOf(context).right;
     final double pageLabelLeft = safeLeft + 16.0;
     final app = AppState.instance;
 
@@ -985,10 +996,17 @@ class _TrackingScreenState extends State<TrackingScreen>
                     if (verseContentChild != null) verseContentChild,
 
                     // Top Action Bar (Search | Warsh | Hafs | Listen | Reading | Menu)
-                    _buildTopBar(c, app, top),
+                    _buildTopBar(c, app, top, safeLeft, safeRight),
 
                     // Bottom Action Bar (Exact QIqra Bar: Sora | Return | Page | Jouz)
-                    _buildBottomBar(c, app, bottom),
+                    _buildBottomBar(c, app, bottom, safeLeft, safeRight),
+
+                    // AI Model Download Progress Overlay
+                    ValueListenableBuilder<ModelDownloadProgress>(
+                      valueListenable: app.modelDownloadNotifier,
+                      builder: (context, dl, _) =>
+                          _buildModelDownloadOverlay(c, app, bottom, dl),
+                    ),
 
                     // Modern Floating Slide-Up Banner (Scoped listener prevents full screen rebuilds)
                     ValueListenableBuilder<AppBannerInfo?>(
@@ -1006,6 +1024,91 @@ class _TrackingScreenState extends State<TrackingScreen>
     },
   );
 }
+
+  Widget _buildModelDownloadOverlay(
+      ThemeColors c, AppState app, double bottom, ModelDownloadProgress dl) {
+    final bool visible = dl.isDownloading || widget.isLoadingEngine;
+    if (!visible) return const SizedBox.shrink();
+
+    final bool isDark = app.isDarkMode;
+    final double loadedMb = dl.loadedBytes / (1024 * 1024);
+    final double totalMb = (dl.totalBytes > 0 ? dl.totalBytes : 72705392) / (1024 * 1024);
+    final int pct = (dl.progress * 100).round().clamp(0, 100);
+    final String subtitle = dl.isDownloading
+        ? '${loadedMb.toStringAsFixed(1)} / ${totalMb.toStringAsFixed(1)} MB ($pct%)'
+        : 'جاري تهيئة محرك الذكاء الاصطناعي...';
+
+    return Positioned(
+      bottom: bottom + 48,
+      left: 20,
+      right: 20,
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: isDark ? c.surfaceHigh : c.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: c.primary.withValues(alpha: 0.4),
+              width: 1.1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.downloading_rounded, color: c.primary, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'تحميل نموذج القراءة بالذكاء الاصطناعي',
+                      style: TextStyle(
+                        fontFamily: 'cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: c.text,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: dl.isDownloading ? dl.progress.clamp(0.0, 1.0) : null,
+                  minHeight: 6,
+                  backgroundColor: c.primary.withValues(alpha: 0.15),
+                  valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'cairo',
+                  fontSize: 11.5,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   String _getSurahName(int surahNum, bool isArabic) {
     final metadata = widget.controller.repository.surahMetadata;

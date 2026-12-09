@@ -918,6 +918,7 @@ class _OrchestratorState extends State<_Orchestrator>
     _cancelEnginePrewarm();
 
     if (_engine.isInitialized) return true;
+    if (_isEngineLoading) return false;
 
     if (PlatformCapabilities.isWeb) {
       final bool isCached = await _engine.isModelCached();
@@ -938,6 +939,7 @@ class _OrchestratorState extends State<_Orchestrator>
         AppState.instance.startModelDownload();
         final bool ok = await AsrModelManager.instance.downloadModel();
         if (!ok) {
+          AppState.instance.resetModelDownload();
           if (mounted) {
             setState(() => _isEngineLoading = false);
             ScaffoldMessenger.of(context).showSnackBar(

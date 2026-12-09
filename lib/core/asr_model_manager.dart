@@ -117,9 +117,23 @@ class AsrModelManager {
     } catch (_) {}
   }
 
-  /// Downloads the ONNX model from Hugging Face with progress streaming and
-  /// atomic write (.tmp -> rename) to prevent corruption.
-  Future<bool> downloadModel() async {
+  /// Downloads the ONNX model from Hugging Face with progress streaming,
+  /// HTTP Range resume, single-flight guard, and atomic write (.tmp -> rename).
+  Future<bool>? _activeDownload;
+
+  Future<bool> downloadModel() {
+    final existing = _activeDownload;
+    if (existing != null) return existing;
+    final future = _downloadModelImpl();
+    _activeDownload = future;
+    return future.whenComplete(() {
+      if (identical(_activeDownload, future)) {
+        _activeDownload = null;
+      }
+    });
+  }
+
+  Future<bool> _downloadModelImpl() async {
     if (kIsWeb) return false;
     http.Client? client;
     IOSink? sink;
@@ -130,32 +144,56 @@ class AsrModelManager {
       final targetFile = File('${docDir.path}/$modelFileName');
       tmpFile = File('${docDir.path}/$modelFileName.tmp');
 
-      if (await tmpFile.exists()) {
-        try {
-          await tmpFile.delete();
-        } catch (_) {}
-      }
+      final int existingBytes = await tmpFile.exists() ? await tmpFile.length() : 0;
 
       client = http.Client();
       final uri = Uri.parse(modelUrl);
       final request = http.Request('GET', uri);
+      if (existingBytes > 0) {
+        request.headers['Range'] = 'bytes=$existingBytes-';
+      }
       final response = await client.send(request);
 
+      if (response.statusCode == 416 && existingBytes >= minValidBytes) {
+        await tmpFile.rename(targetFile.path);
+        await _ensureCompatibilityLinks(targetFile);
+        AppState.instance.completeModelDownload();
+        return true;
+      }
+
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (response.statusCode == 416 && await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+        AppState.instance.resetModelDownload();
         return false;
       }
 
-      final totalBytes = response.contentLength ?? expectedTotalBytes;
-      int receivedBytes = 0;
+      final bool append = response.statusCode == 206 && existingBytes > 0;
+      if (!append && await tmpFile.exists()) {
+        await tmpFile.delete();
+      }
+      final int startOffset = append ? existingBytes : 0;
+      final int remainingBytes = response.contentLength ?? (expectedTotalBytes - startOffset);
+      final int totalBytes = (startOffset + remainingBytes) > 0
+          ? (startOffset + remainingBytes)
+          : expectedTotalBytes;
+      int receivedBytes = startOffset;
 
-      sink = tmpFile.openWrite();
+      AppState.instance.updateModelDownloadProgress(
+        loaded: receivedBytes,
+        total: totalBytes,
+        fraction: totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 0.99) : 0.0,
+      );
+
+      sink = tmpFile.openWrite(mode: append ? FileMode.append : FileMode.write);
       await for (final chunk in response.stream) {
         sink.add(chunk);
         receivedBytes += chunk.length;
         AppState.instance.updateModelDownloadProgress(
           loaded: receivedBytes,
           total: totalBytes,
-          fraction: totalBytes > 0 ? (receivedBytes / totalBytes) : 0.0,
+          fraction: totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 0.99) : 0.0,
         );
       }
       await sink.flush();
