@@ -221,6 +221,12 @@ public class QMain extends Activity {
 
 
 
+		if (lastR == 1 && !QuranStorage.hasPackHI(this) && QuranStorage.hasPackWI(this)) {
+			lastR = 2;
+		} else if (lastR != 1 && !QuranStorage.hasPackWI(this) && QuranStorage.hasPackHI(this)) {
+			lastR = 1;
+		}
+
 		if (lastR == 1) {
 			Riwaya = "HA";
 			btnH.setTypeface(null, Typeface.BOLD);
@@ -444,6 +450,12 @@ public class QMain extends Activity {
 		btnW.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
+				if (!QuranStorage.hasPackWI(QMain.this)) {
+					promptDownloadPack("صفحات مصحف ورش غير محملة",
+							"لم يتم تحميل صفحات مصحف ورش بعد (~81 MB). هل تريد تحميلها الآن؟",
+							"wi");
+					return;
+				}
 				currentImagePaths = utils.getFilePathsW();
 				adapter = new QImage(QMain.this, currentImagePaths);
 				adapter.setPageListener(pageListener);
@@ -481,6 +493,12 @@ public class QMain extends Activity {
 		btnH.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
+				if (!QuranStorage.hasPackHI(QMain.this)) {
+					promptDownloadPack("صفحات مصحف حفص غير محملة",
+							"لم يتم تحميل صفحات مصحف حفص بعد (~50 MB). هل تريد تحميلها الآن؟",
+							"hi");
+					return;
+				}
 				currentImagePaths = utils.getFilePaths();
 				adapter = new QImage(QMain.this, currentImagePaths);
 				adapter.setPageListener(pageListener);
@@ -600,7 +618,10 @@ public class QMain extends Activity {
 							.setPositiveButton("تحميل الآن", new android.content.DialogInterface.OnClickListener() {
 								@Override
 								public void onClick(android.content.DialogInterface dialog, int which) {
-									startActivity(new Intent(QMain.this, PackSetupActivity.class));
+									Intent intent = new Intent(QMain.this, PackSetupActivity.class);
+									intent.putExtra(PackSetupActivity.EXTRA_REQUESTED_PACK,
+											"HA".equals(Riwaya) ? "ha_audio" : "wa_audio");
+									startActivity(intent);
 								}
 							})
 							.setNegativeButton("إلغاء", null)
@@ -1580,6 +1601,22 @@ public class QMain extends Activity {
 		}*/
 		//this.finish();
 		return super.onKeyUp( keyCode, event );
+	}
+
+	private void promptDownloadPack(String title, String message, final String packId) {
+		new android.app.AlertDialog.Builder(QMain.this)
+				.setTitle(title)
+				.setMessage(message)
+				.setPositiveButton("تحميل الآن", new android.content.DialogInterface.OnClickListener() {
+					@Override
+					public void onClick(android.content.DialogInterface dialog, int which) {
+						Intent intent = new Intent(QMain.this, PackSetupActivity.class);
+						intent.putExtra(PackSetupActivity.EXTRA_REQUESTED_PACK, packId);
+						startActivity(intent);
+					}
+				})
+				.setNegativeButton("إلغاء", null)
+				.show();
 	}
 
 

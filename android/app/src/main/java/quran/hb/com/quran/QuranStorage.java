@@ -231,9 +231,7 @@ public final class QuranStorage {
     }
 
     public static boolean hasEssentialPacks(Context context) {
-        return hasPackHI(context)
-                && hasPackWI(context)
-                && hasPackFonts(context)
+        return (hasPackHI(context) || hasPackWI(context))
                 && hasPackXls(context);
     }
 
