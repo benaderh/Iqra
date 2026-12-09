@@ -1630,6 +1630,7 @@ public class QMain extends Activity {
 		}
 		Intent intent = new Intent(QMain.this, com.recitequran.app.MainActivity.class);
 		intent.putExtra("initial_page", currentPage);
+		intent.putExtra("initial_riwaya", "WA".equals(Riwaya) ? "warsh" : "hafs");
 		startActivityForResult(intent, REQ_AI_MUSHAF);
 	}
 

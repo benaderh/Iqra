@@ -91,6 +91,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     super.initState();
     final app = AppState.instance;
     app.setListenMode(false);
+    _riwaya = app.isWarsh ? QuranRiwaya.warsh : QuranRiwaya.hafs;
     _surahNotifier = ValueNotifier<int>(_effectiveSurah);
     _screenThemeLanguageListenable = Listenable.merge([
       app.themeNotifier,
@@ -98,6 +99,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       app.mushafModeNotifier,
       app.listenModeNotifier,
       app.blurModeNotifier,
+      app.riwayaNotifier,
     ]);
     _bottomBarListenable = Listenable.merge([
       app.themeNotifier,
@@ -138,6 +140,18 @@ class _TrackingScreenState extends State<TrackingScreen>
             );
             widget.controller.setManualAyah(first.$1, first.$2);
             AppState.instance.saveLastPosition(first.$1, first.$2);
+          }
+        }
+      } else if (call.method == 'onRiwayaChangedFromNative') {
+        final riwayaStr = call.arguments as String?;
+        if (riwayaStr != null && riwayaStr.isNotEmpty) {
+          AppState.instance.setRiwaya(riwayaStr);
+          if (mounted) {
+            setState(() {
+              _riwaya = AppState.instance.isWarsh
+                  ? QuranRiwaya.warsh
+                  : QuranRiwaya.hafs;
+            });
           }
         }
       }
@@ -590,27 +604,29 @@ class _TrackingScreenState extends State<TrackingScreen>
                       _buildTopBarItem(
                         flex: 10,
                         label: 'ورش',
-                        textColor: const Color(0xFFAEA7A7),
-                        onTap: () {
-                          AppState.instance.showBanner(
-                            const AppBannerInfo(
-                              id: 'warsh_notice',
-                              messageAr: 'حاليا غير موجود',
-                              messageEn: 'Currently not available',
-                              icon: Icons.info_outline,
-                              customDuration: Duration(seconds: 2),
-                            ),
-                          );
-                        },
+                        isSelected: _riwaya == QuranRiwaya.warsh,
+                        textColor: _riwaya == QuranRiwaya.warsh
+                            ? Colors.white
+                            : const Color(0xFFAEA7A7),
+                        onTap: _switchToWarsh,
                       ),
                       _buildTopBarDivider(),
                       // 3. Hafs (حفص)
                       _buildTopBarItem(
                         flex: 10,
                         label: 'حفص',
-                        isSelected: true,
-                        textColor: Colors.white,
-                        onTap: () {},
+                        isSelected: _riwaya == QuranRiwaya.hafs,
+                        textColor: _riwaya == QuranRiwaya.hafs
+                            ? Colors.white
+                            : const Color(0xFFAEA7A7),
+                        onTap: () {
+                          AppState.instance.setRiwaya('hafs');
+                          if (_riwaya != QuranRiwaya.hafs) {
+                            setState(() {
+                              _riwaya = QuranRiwaya.hafs;
+                            });
+                          }
+                        },
                       ),
                       _buildTopBarDivider(),
                       // 4. Listen (استماع)
@@ -1233,8 +1249,86 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
+  Future<void> _switchToWarsh() async {
+    await QuranImageService.initPaths();
+    QuranImageService.scanFolders();
+    if (QuranImageService.hasExternalImages(riwaya: QuranRiwaya.warsh)) {
+      AppState.instance.setRiwaya('warsh');
+      if (mounted) {
+        setState(() {
+          _riwaya = QuranRiwaya.warsh;
+        });
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تحميل مصحف ورش', style: TextStyle(fontFamily: 'cairo')),
+          content: const Text(
+            'لم يتم تحميل صفحات مصحف ورش بعد. هل تريد تحميلها الآن؟',
+            style: TextStyle(fontFamily: 'cairo'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء', style: TextStyle(fontFamily: 'cairo')),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('تحميل الآن', style: TextStyle(fontFamily: 'cairo')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      await _downloadWarshPack();
+    }
+  }
+
+  Future<void> _downloadWarshPack() async {
+    try {
+      const launchChannel = MethodChannel('com.recitequran.app/launch_params');
+      final ok = await launchChannel.invokeMethod<bool>('downloadPack', {'packId': 'wi'});
+      if (ok == true) {
+        await QuranImageService.initPaths();
+        QuranImageService.scanFolders();
+        if (QuranImageService.hasExternalImages(riwaya: QuranRiwaya.warsh)) {
+          AppState.instance.setRiwaya('warsh');
+          if (mounted) {
+            setState(() {
+              _riwaya = QuranRiwaya.warsh;
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   Widget _buildVerseContent(ThemeColors c, AppState app) {
     if (app.isMushafMode) {
+      if (_riwaya == QuranRiwaya.warsh) {
+        return ExternalMushafView(
+          key: const ValueKey('external_mushaf_warsh'),
+          controller: widget.controller,
+          riwaya: QuranRiwaya.warsh,
+          isRecording: widget.isRecording,
+          showBars: _showBars || widget.isRecording,
+          onRequestDownloadWarsh: _downloadWarshPack,
+          onPageTap: () {
+            setState(() {
+              _showBars = !_showBars;
+              _showAboutBtn = false;
+            });
+          },
+        );
+      }
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {

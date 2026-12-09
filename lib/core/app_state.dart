@@ -93,6 +93,19 @@ class AppState extends ChangeNotifier {
   final ValueNotifier<AppBannerInfo?> bannerNotifier =
       ValueNotifier<AppBannerInfo?>(null);
 
+  /// Active Mushaf riwaya ('hafs' or 'warsh') shared across AI Mushaf screens.
+  final ValueNotifier<String> riwayaNotifier = ValueNotifier<String>('hafs');
+  String get currentRiwaya => riwayaNotifier.value;
+  bool get isWarsh => riwayaNotifier.value == 'warsh';
+
+  void setRiwaya(String riwaya) {
+    final normalized = (riwaya == 'warsh') ? 'warsh' : 'hafs';
+    if (riwayaNotifier.value != normalized) {
+      riwayaNotifier.value = normalized;
+      notifyListeners();
+    }
+  }
+
   /// Web AI model download progress notifier (fine-grained reactive updates).
   final ValueNotifier<ModelDownloadProgress> modelDownloadNotifier =
       ValueNotifier<ModelDownloadProgress>(const ModelDownloadProgress());

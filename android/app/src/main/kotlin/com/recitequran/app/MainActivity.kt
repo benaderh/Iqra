@@ -27,6 +27,8 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.recitequran.app/playstore"
     private val MAGLIS_SERVICE_CHANNEL = "com.recitequran.app/maglis_service"
     private val LIFECYCLE_CHANNEL = "com.recitequran.app/audio_lifecycle"
+    private val REQ_DOWNLOAD_PACK = 2001
+    private var pendingPackResult: MethodChannel.Result? = null
 
     private var isScreenOff = false
 
@@ -67,6 +69,13 @@ class MainActivity : FlutterActivity() {
                     .invokeMethod("onPageChangedFromNative", initialPage)
             }
         }
+        val initialRiwaya = intent.getStringExtra("initial_riwaya")
+        if (!initialRiwaya.isNullOrEmpty()) {
+            flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
+                MethodChannel(messenger, "com.recitequran.app/launch_params")
+                    .invokeMethod("onRiwayaChangedFromNative", initialRiwaya)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -87,6 +96,26 @@ class MainActivity : FlutterActivity() {
                 "getInitialPage" -> {
                     val page = intent?.getIntExtra("initial_page", -1) ?: -1
                     result.success(page)
+                }
+                "getInitialRiwaya" -> {
+                    val riwaya = intent?.getStringExtra("initial_riwaya") ?: "hafs"
+                    result.success(riwaya)
+                }
+                "hasPackWI" -> {
+                    result.success(quran.hb.com.quran.QuranStorage.hasPackWI(this))
+                }
+                "downloadPack" -> {
+                    val packId = call.argument<String>("packId") ?: "wi"
+                    if (pendingPackResult != null) {
+                        result.error("BUSY", "Download already in progress", null)
+                    } else {
+                        pendingPackResult = result
+                        val dlIntent = Intent(this, quran.hb.com.quran.PackSetupActivity::class.java).apply {
+                            putExtra(quran.hb.com.quran.PackSetupActivity.EXTRA_REQUESTED_PACK, packId)
+                            putExtra(quran.hb.com.quran.PackSetupActivity.EXTRA_RETURN_TO_CALLER, true)
+                        }
+                        startActivityForResult(dlIntent, REQ_DOWNLOAD_PACK)
+                    }
                 }
                 "getQuranHwPath" -> {
                     result.success(quran.hb.com.quran.QuranStorage.getPreferredRoot(this).absolutePath)
@@ -197,6 +226,15 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_DOWNLOAD_PACK) {
+            val res = pendingPackResult
+            pendingPackResult = null
+            res?.success(resultCode == RESULT_OK)
         }
     }
 

@@ -780,6 +780,10 @@ class _OrchestratorState extends State<_Orchestrator>
       if (PlatformCapabilities.isAndroid) {
         try {
           const launchChannel = MethodChannel('com.recitequran.app/launch_params');
+          final paramRiwaya = await launchChannel.invokeMethod<String>('getInitialRiwaya');
+          if (paramRiwaya != null && paramRiwaya.isNotEmpty) {
+            AppState.instance.setRiwaya(paramRiwaya);
+          }
           paramPage = await launchChannel.invokeMethod<int>('getInitialPage');
           if (paramPage != null && paramPage > 0 && paramPage <= 604) {
             AppState.instance.currentMushafPage.value = paramPage;
