@@ -67,6 +67,20 @@ jobs:
             sleep 15
           done
 
+      - name: Pre-download Gradle dependencies
+        run: |
+          cd android
+          for i in {1..2}; do
+            echo "=== Gradle dependency download attempt $i ==="
+            ./gradlew dependencies --no-daemon -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 && break
+            if [ $i -eq 2 ]; then
+              echo "Warning: Gradle dependency pre-download failed, continuing anyway..."
+            fi
+            echo "Waiting 20 seconds before retry..."
+            sleep 20
+          done
+          cd ..
+
       - name: Configure release signing (if secrets are provided)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -83,14 +97,43 @@ jobs:
             echo "Release signing secrets not set; falling back to debug keystore."
           fi
 
-      - name: Build arm64 Release APK (Optimized & Obfuscated)
+      - name: Configure Gradle for reliable downloads
         run: |
-          flutter build apk --release \
-            --target-platform android-arm64 \
-            --split-per-abi \
-            --obfuscate \
-            --split-debug-info=build/app/outputs/symbols \
-            --android-skip-build-dependency-validation
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties << 'EOF'
+          org.gradle.daemon=false
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          # Use Google Maven mirror for better reliability
+          maven.google.com.url=https://maven.google.com
+          maven.central.url=https://repo1.maven.org/maven2
+          # Retry configuration
+          org.gradle.internal.http.connectionTimeout=60000
+          org.gradle.internal.http.socketTimeout=60000
+          EOF
+
+      - name: Build arm64 Release APK (Optimized & Obfuscated) with retry
+        run: |
+          for i in {1..3}; do
+            echo "=== Build attempt $i ==="
+            flutter build apk --release \
+              --target-platform android-arm64 \
+              --split-per-abi \
+              --obfuscate \
+              --split-debug-info=build/app/outputs/symbols \
+              --android-skip-build-dependency-validation \
+              --verbose && break
+            if [ $i -eq 3 ]; then
+              echo "All 3 build attempts failed"
+              exit 1
+            fi
+            echo "Build failed, waiting 30 seconds before retry..."
+            sleep 30
+            # Clear Gradle cache on retry
+            flutter clean
+            rm -rf ~/.gradle/caches
+          done
 
       - name: Cleanup signing files
         if: always()
