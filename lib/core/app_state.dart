@@ -89,7 +89,7 @@ class AppState extends ChangeNotifier {
   late final ValueNotifier<AppLanguage> languageNotifier;
   late final ValueNotifier<AppTheme> themeNotifier;
   final ValueNotifier<AppMode> modeNotifier =
-      ValueNotifier<AppMode>(AppMode.wordChecker);
+      ValueNotifier<AppMode>(AppMode.tajweed);
   final ValueNotifier<AppBannerInfo?> bannerNotifier =
       ValueNotifier<AppBannerInfo?>(null);
 
@@ -154,16 +154,18 @@ class AppState extends ChangeNotifier {
 
   // ── Mode ───────────────────────────────────────────────────────────────────
 
-  AppMode currentMode = AppMode.wordChecker;
+  AppMode currentMode = AppMode.tajweed;
   int tajweedClickCount = 0;
   bool get hasClickedTajweedWord => tajweedClickCount >= 10;
   final ValueNotifier<bool> hasClickedTajweedNotifier = ValueNotifier(false);
 
-  void setMode(AppMode mode) {
+  void setMode(AppMode mode) async {
     if (currentMode != mode) {
       currentMode = mode;
       modeNotifier.value = mode;
       notifyListeners();
+      final prefs = await _getPrefs();
+      await prefs.setString('app_mode', mode.name);
     }
   }
 
@@ -845,6 +847,10 @@ class AppState extends ChangeNotifier {
 
       themeNotifier.value = _theme;
       languageNotifier.value = _lang;
+      final savedMode = prefs.getString('app_mode');
+      currentMode = savedMode == AppMode.wordChecker.name
+          ? AppMode.wordChecker
+          : AppMode.tajweed;
       modeNotifier.value = currentMode;
 
       notifyListeners();
