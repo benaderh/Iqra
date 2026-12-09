@@ -39,7 +39,7 @@ class PadManager private constructor(private val context: Context) {
     }
 
     /** Asset pack names matching dynamic feature module names */
-    enum class Pack(val name: String, val essential: Boolean) {
+    enum class Pack(override val name: String, val essential: Boolean) {
         FONTS("pack_fonts", true),
         HI("pack_hi", true),
         WI("pack_wi", true),

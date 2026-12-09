@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.recitequran.app"
-    compileSdk = maxOf(flutter.compileSdkVersion, 34)
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     val keystoreProperties = Properties()
@@ -98,4 +98,6 @@ dependencies {
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.viewpager:viewpager:1.0.0")
+    implementation("com.google.android.play:asset-delivery:2.2.2")
+    implementation("com.google.android.play:asset-delivery-ktx:2.2.2")
 }
