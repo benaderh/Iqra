@@ -68,10 +68,10 @@ class ModelDownloadDialog extends StatelessWidget {
 
     final title = isAr ? 'تنزيل محرك الذكاء الاصطناعي' : 'Download AI Voice Model';
     final message = isAr
-        ? 'يتطلب التتبع الصوتي والبحث تنزيل نموذج التعرف على الصوت (حوالي 72 ميجابايت) لمرة واحدة فقط ليعمل بدون إنترنت لاحقاً.'
-        : 'Voice tracking requires downloading the speech model (~72MB) once to work offline.';
+        ? 'يتطلب التتبع الصوتي والبحث تنزيل نموذج التعرف على الصوت لمرة واحدة فقط ليعمل بدون إنترنت لاحقاً.'
+        : 'Voice tracking requires downloading the speech model once to work offline.';
 
-    final bannerText = isAr ? 'حجم البيانات: ~71 ميجابايت' : 'Download size: ~71 MB';
+    final bannerText = isAr ? 'يُحمّل لمرة واحدة ويعمل بدون إنترنت' : 'One-time download for offline use';
 
     return AppDialog(
       heroIcon: const AppDialogHeroIcon(

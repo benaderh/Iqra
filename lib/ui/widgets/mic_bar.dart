@@ -316,54 +316,35 @@ class BottomActionBar extends StatelessWidget {
                     final double? progressVal =
                         hasProgress ? dl.progress.clamp(0.0, 1.0) : null;
                     final String pctText = '${dl.percent}%';
-                    final String mbText = '${dl.loadedMB.toInt()}/71 MB';
 
                     return FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2.0),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        child: Stack(
+                          alignment: Alignment.center,
                           children: [
-                            Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 21,
-                                  height: 21,
-                                  child: CircularProgressIndicator(
-                                    value: progressVal,
-                                    strokeWidth: 2.1,
-                                    color: Colors.white,
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.25),
-                                  ),
-                                ),
-                                if (hasProgress)
-                                  Text(
-                                    pctText,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 7.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.5,
-                                    ),
-                                  ),
-                              ],
+                            SizedBox(
+                              width: 21,
+                              height: 21,
+                              child: CircularProgressIndicator(
+                                value: progressVal,
+                                strokeWidth: 2.1,
+                                color: Colors.white,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.25),
+                              ),
                             ),
-                            if (hasProgress) ...[
-                              const SizedBox(height: 2),
+                            if (hasProgress)
                               Text(
-                                mbText,
+                                pctText,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 8.0,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
+                                  fontSize: 7.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.5,
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ),

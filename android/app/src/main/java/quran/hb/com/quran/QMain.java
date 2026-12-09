@@ -133,7 +133,7 @@ public class QMain extends Activity {
 					if (!QuranStorage.hasAsrModel(QMain.this)) {
 						promptDownloadPack(
 								"تحميل نموذج التلاوة الذكي",
-								"يتطلب مصحف الذكاء الاصطناعي تحميل نموذج التلاوة الصوتية (~69 MB) لمرة واحدة. هل تريد تحميله الآن؟",
+								"يتطلب مصحف الذكاء الاصطناعي تحميل نموذج التلاوة الصوتية لمرة واحدة. هل تريد تحميله الآن؟",
 								"asr_onnx",
 								REQ_PACK_ASR);
 						return;
@@ -459,7 +459,7 @@ public class QMain extends Activity {
 			public void onClick(View arg0) {
 				if (!QuranStorage.hasPackWI(QMain.this)) {
 					promptDownloadPack("تحميل مصحف ورش",
-							"لم يتم تحميل صفحات مصحف ورش بعد (~81 MB). هل تريد تحميلها الآن؟",
+							"لم يتم تحميل صفحات مصحف ورش بعد. هل تريد تحميلها الآن؟",
 							"wi",
 							REQ_PACK_WI);
 					return;
@@ -503,7 +503,7 @@ public class QMain extends Activity {
 			public void onClick(View arg0) {
 				if (!QuranStorage.hasPackHI(QMain.this)) {
 					promptDownloadPack("تحميل مصحف حفص",
-							"لم يتم تحميل صفحات مصحف حفص بعد (~50 MB). هل تريد تحميلها الآن؟",
+							"لم يتم تحميل صفحات مصحف حفص بعد. هل تريد تحميلها الآن؟",
 							"hi",
 							REQ_PACK_HI);
 					return;
@@ -548,7 +548,7 @@ public class QMain extends Activity {
 				if (!QuranStorage.hasPackFonts(QMain.this)) {
 					promptDownloadPack(
 							"تحميل خطوط المصحف والتفسير",
-							"لم يتم تحميل خطوط المصحف والتفسير بعد (~49 MB). هل تريد تحميلها الآن؟",
+							"لم يتم تحميل خطوط المصحف والتفسير بعد. هل تريد تحميلها الآن؟",
 							"fonts",
 							REQ_PACK_FONTS);
 					return;
@@ -626,8 +626,8 @@ public class QMain extends Activity {
 					promptDownloadPack(
 							isHafs ? "تحميل تلاوة حفص" : "تحميل تلاوة ورش",
 							isHafs
-									? "لم يتم تحميل ملفات تلاوة حفص بعد (~195 MB). هل تريد تحميلها الآن؟"
-									: "لم يتم تحميل ملفات تلاوة ورش بعد (~114 MB). هل تريد تحميلها الآن؟",
+									? "لم يتم تحميل ملفات تلاوة حفص بعد. هل تريد تحميلها الآن؟"
+									: "لم يتم تحميل ملفات تلاوة ورش بعد. هل تريد تحميلها الآن؟",
 							isHafs ? "ha_audio" : "wa_audio",
 							REQ_PACK_AUDIO);
 					return;

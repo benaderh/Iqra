@@ -1030,11 +1030,9 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (!visible) return const SizedBox.shrink();
 
     final bool isDark = app.isDarkMode;
-    final double loadedMb = dl.loadedBytes / (1024 * 1024);
-    final double totalMb = (dl.totalBytes > 0 ? dl.totalBytes : 72705392) / (1024 * 1024);
     final int pct = (dl.progress * 100).round().clamp(0, 100);
     final String subtitle = dl.isDownloading
-        ? '${loadedMb.toStringAsFixed(1)} / ${totalMb.toStringAsFixed(1)} MB ($pct%)'
+        ? '$pct%'
         : 'جاري تهيئة محرك الذكاء الاصطناعي...';
 
     return Positioned(

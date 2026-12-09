@@ -342,15 +342,19 @@ public class PackSetupActivity extends Activity {
                                     if (t > 0) {
                                         int permille = (int) Math.min(1000L, (r * 1000L) / t);
                                         progressBar.setProgress(permille);
-                                        detailView.setText(String.format(
-                                                Locale.US,
-                                                "%.1f / %.1f MB (%d%%) • %.2f MB/s • (%d/%d)",
-                                                r / 1048576.0,
-                                                t / 1048576.0,
-                                                permille / 10,
-                                                mbPerSec,
-                                                done,
-                                                totalItems));
+                                        if (totalItems > 1) {
+                                            detailView.setText(String.format(
+                                                    Locale.US,
+                                                    "%d%%  (%d/%d)",
+                                                    permille / 10,
+                                                    done,
+                                                    totalItems));
+                                        } else {
+                                            detailView.setText(String.format(
+                                                    Locale.US,
+                                                    "%d%%",
+                                                    permille / 10));
+                                        }
                                     }
                                 }
                             });
