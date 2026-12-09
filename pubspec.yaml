@@ -24,7 +24,7 @@ dependencies:
   record: ^7.1.1
   shared_preferences: ^2.2.0
   super_sliver_list: ^0.4.1
-  archive: ^3.6.1
+  archive: ^4.0.0
   just_audio: ^0.10.6
   just_audio_media_kit: ^2.1.0
   media_kit_libs_windows_video: ^1.0.11
@@ -46,7 +46,6 @@ dependencies:
 dependency_overrides:
   sherpa_onnx: 1.13.5
   sherpa_onnx_ios: 1.13.5
-  archive: ^3.6.1
   recite_quran: 1.0.5
 
 dev_dependencies:
