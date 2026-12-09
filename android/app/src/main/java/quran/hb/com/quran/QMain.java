@@ -48,6 +48,13 @@ import jxl.Workbook;
 
 public class QMain extends Activity {
 
+	private static final int REQ_AI_MUSHAF = 999;
+	private static final int REQ_PACK_WI = 1001;
+	private static final int REQ_PACK_HI = 1002;
+	private static final int REQ_PACK_FONTS = 1003;
+	private static final int REQ_PACK_AUDIO = 1004;
+	private static final int REQ_PACK_ASR = 1005;
+
 	private Utils utils;
 	private QImage adapter;
 	private NoSwipeViewPager viewPager;
@@ -123,15 +130,15 @@ public class QMain extends Activity {
 			btnMic.setOnClickListener(new View.OnClickListener() {
 				@Override
 				public void onClick(View v) {
-					int currentPage = (lastP > 0 && lastP <= 604) ? lastP : 1;
-					if ((currentPage <= 0 || currentPage > 604) && curQ != null && !curQ.isClosed() && curQ.getCount() > 0) {
-						try {
-							currentPage = curQ.getInt(0);
-						} catch (Exception ignored) {}
+					if (!QuranStorage.hasAsrModel(QMain.this)) {
+						promptDownloadPack(
+								"تحميل نموذج التلاوة الذكي",
+								"يتطلب مصحف الذكاء الاصطناعي تحميل نموذج التلاوة الصوتية (~69 MB) لمرة واحدة. هل تريد تحميله الآن؟",
+								"asr_onnx",
+								REQ_PACK_ASR);
+						return;
 					}
-					Intent intent = new Intent(QMain.this, com.recitequran.app.MainActivity.class);
-					intent.putExtra("initial_page", currentPage);
-					startActivityForResult(intent, 999);
+					launchAiMushaf();
 				}
 			});
 		}
@@ -451,9 +458,10 @@ public class QMain extends Activity {
 			@Override
 			public void onClick(View arg0) {
 				if (!QuranStorage.hasPackWI(QMain.this)) {
-					promptDownloadPack("صفحات مصحف ورش غير محملة",
+					promptDownloadPack("تحميل مصحف ورش",
 							"لم يتم تحميل صفحات مصحف ورش بعد (~81 MB). هل تريد تحميلها الآن؟",
-							"wi");
+							"wi",
+							REQ_PACK_WI);
 					return;
 				}
 				currentImagePaths = utils.getFilePathsW();
@@ -494,9 +502,10 @@ public class QMain extends Activity {
 			@Override
 			public void onClick(View arg0) {
 				if (!QuranStorage.hasPackHI(QMain.this)) {
-					promptDownloadPack("صفحات مصحف حفص غير محملة",
+					promptDownloadPack("تحميل مصحف حفص",
 							"لم يتم تحميل صفحات مصحف حفص بعد (~50 MB). هل تريد تحميلها الآن؟",
-							"hi");
+							"hi",
+							REQ_PACK_HI);
 					return;
 				}
 				currentImagePaths = utils.getFilePaths();
@@ -536,14 +545,15 @@ public class QMain extends Activity {
 		btnT.setOnClickListener(new View.OnClickListener() {
 			@Override
 			public void onClick(View arg0) {
-				SQLdb = openOrCreateDatabase("db_quran.sqlite", Context.MODE_PRIVATE, null);
-		//		Toast.makeText(getApplicationContext(), "s: " + curT.getInt(10) + "   a: " +  curT.getInt(11) , Toast.LENGTH_SHORT).show();
-				SQLdb.execSQL("UPDATE tb_indice SET soraIndex = " + soraI + ", ayaIndex = " + ayaI + "" );
-				//SQLdb.execSQL("UPDATE tb_indice SET soraIndex = " + soraI + "" );
-				SQLdb.execSQL("UPDATE tb_indice SET ayaIndex = " + ayaI + "" );
-				Intent intent = new
-						Intent(QMain.this, Tefcir.class);
-				startActivity(intent);
+				if (!QuranStorage.hasPackFonts(QMain.this)) {
+					promptDownloadPack(
+							"تحميل خطوط المصحف والتفسير",
+							"لم يتم تحميل خطوط المصحف والتفسير بعد (~49 MB). هل تريد تحميلها الآن؟",
+							"fonts",
+							REQ_PACK_FONTS);
+					return;
+				}
+				openTefcir();
 		//		Toast.makeText(getApplicationContext(), "s: " + soraI + "   a: " + ayaI , Toast.LENGTH_SHORT).show();
 
 
@@ -612,20 +622,14 @@ public class QMain extends Activity {
 				}
 				File audioFile = QuranStorage.findAudioFile(QMain.this, Riwaya, sora);
 				if (audioFile == null) {
-					new android.app.AlertDialog.Builder(QMain.this)
-							.setTitle("ملف التلاوة غير متوفر")
-							.setMessage("لم يتم تحميل ملفات الصوت لهذه السورة بعد. هل تريد إكمال تحميل ملفات التلاوة الآن؟")
-							.setPositiveButton("تحميل الآن", new android.content.DialogInterface.OnClickListener() {
-								@Override
-								public void onClick(android.content.DialogInterface dialog, int which) {
-									Intent intent = new Intent(QMain.this, PackSetupActivity.class);
-									intent.putExtra(PackSetupActivity.EXTRA_REQUESTED_PACK,
-											"HA".equals(Riwaya) ? "ha_audio" : "wa_audio");
-									startActivity(intent);
-								}
-							})
-							.setNegativeButton("إلغاء", null)
-							.show();
+					boolean isHafs = "HA".equals(Riwaya);
+					promptDownloadPack(
+							isHafs ? "تحميل تلاوة حفص" : "تحميل تلاوة ورش",
+							isHafs
+									? "لم يتم تحميل ملفات تلاوة حفص بعد (~195 MB). هل تريد تحميلها الآن؟"
+									: "لم يتم تحميل ملفات تلاوة ورش بعد (~114 MB). هل تريد تحميلها الآن؟",
+							isHafs ? "ha_audio" : "wa_audio",
+							REQ_PACK_AUDIO);
 					return;
 				}
 				ringTone = new MediaPlayer();
@@ -1551,7 +1555,7 @@ public class QMain extends Activity {
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
 		super.onActivityResult(requestCode, resultCode, data);
-		if (requestCode == 999 && resultCode == RESULT_OK && data != null) {
+		if (requestCode == REQ_AI_MUSHAF && resultCode == RESULT_OK && data != null) {
 			int finalPage = data.getIntExtra("final_page", -1);
 			if (finalPage > 0 && finalPage <= 604) {
 				updateToPage(finalPage);
@@ -1564,6 +1568,18 @@ public class QMain extends Activity {
 						viewPager.setCurrentItem(608 - finalPage, false);
 					}
 				}
+			}
+		} else if (resultCode == RESULT_OK) {
+			if (requestCode == REQ_PACK_WI && QuranStorage.hasPackWI(this) && btnW != null) {
+				btnW.performClick();
+			} else if (requestCode == REQ_PACK_HI && QuranStorage.hasPackHI(this) && btnH != null) {
+				btnH.performClick();
+			} else if (requestCode == REQ_PACK_FONTS && QuranStorage.hasPackFonts(this)) {
+				openTefcir();
+			} else if (requestCode == REQ_PACK_AUDIO && QuranStorage.findAudioFile(this, Riwaya, sora) != null && btnA != null) {
+				btnA.performClick();
+			} else if (requestCode == REQ_PACK_ASR && QuranStorage.hasAsrModel(this)) {
+				launchAiMushaf();
 			}
 		}
 	}
@@ -1605,7 +1621,27 @@ public class QMain extends Activity {
 		return super.onKeyUp( keyCode, event );
 	}
 
-	private void promptDownloadPack(String title, String message, final String packId) {
+	private void launchAiMushaf() {
+		int currentPage = (lastP > 0 && lastP <= 604) ? lastP : 1;
+		if ((currentPage <= 0 || currentPage > 604) && curQ != null && !curQ.isClosed() && curQ.getCount() > 0) {
+			try {
+				currentPage = curQ.getInt(0);
+			} catch (Exception ignored) {}
+		}
+		Intent intent = new Intent(QMain.this, com.recitequran.app.MainActivity.class);
+		intent.putExtra("initial_page", currentPage);
+		startActivityForResult(intent, REQ_AI_MUSHAF);
+	}
+
+	private void openTefcir() {
+		SQLdb = openOrCreateDatabase("db_quran.sqlite", Context.MODE_PRIVATE, null);
+		SQLdb.execSQL("UPDATE tb_indice SET soraIndex = " + soraI + ", ayaIndex = " + ayaI + "");
+		SQLdb.execSQL("UPDATE tb_indice SET ayaIndex = " + ayaI + "");
+		Intent intent = new Intent(QMain.this, Tefcir.class);
+		startActivity(intent);
+	}
+
+	private void promptDownloadPack(String title, String message, final String packId, final int requestCode) {
 		new android.app.AlertDialog.Builder(QMain.this)
 				.setTitle(title)
 				.setMessage(message)
@@ -1614,7 +1650,8 @@ public class QMain extends Activity {
 					public void onClick(android.content.DialogInterface dialog, int which) {
 						Intent intent = new Intent(QMain.this, PackSetupActivity.class);
 						intent.putExtra(PackSetupActivity.EXTRA_REQUESTED_PACK, packId);
-						startActivity(intent);
+						intent.putExtra(PackSetupActivity.EXTRA_RETURN_TO_CALLER, true);
+						startActivityForResult(intent, requestCode);
 					}
 				})
 				.setNegativeButton("إلغاء", null)

@@ -1362,7 +1362,6 @@ class _MushafViewState extends State<MushafView>
     final safeTop = math.max(padding.top, viewPadding.top);
     final safeBottom = math.max(padding.bottom, viewPadding.bottom);
     final safeLeft = math.max(padding.left, viewPadding.left);
-    final safeRight = math.max(padding.right, viewPadding.right);
 
     final orientation = MediaQuery.orientationOf(context);
     final bool isLandscape = orientation == Orientation.landscape;
@@ -1412,12 +1411,10 @@ class _MushafViewState extends State<MushafView>
         onKeyEvent: _controlRLByKeyboard,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final double usableWidth = math.max(
-                0.0, constraints.maxWidth - safeLeft - safeRight);
             final double usableHeight = math.max(
                 0.0, constraints.maxHeight - topPadding - bottomPadding);
-            final bool isWideScreen = usableWidth > 650;
-            final double landscapePageHeight = usableWidth * 1.414;
+            final bool isWideScreen = constraints.maxWidth > 650;
+            final double landscapePageHeight = constraints.maxWidth * 1.414;
             const double separatorHeight = 6.0;
             final double itemExtent = landscapePageHeight + separatorHeight;
             _landscapeItemExtent = itemExtent;
@@ -1426,10 +1423,10 @@ class _MushafViewState extends State<MushafView>
             _isLandscapeMode = isLandscape;
 
             final double pageContainerWidth = isLandscape
-                ? usableWidth
+                ? constraints.maxWidth
                 : (isWideScreen
-                    ? math.min(usableWidth, usableHeight * 0.72)
-                    : usableWidth);
+                    ? math.min(constraints.maxWidth, usableHeight * 0.72)
+                    : constraints.maxWidth);
 
             final viewportSize = Size(
               pageContainerWidth,
@@ -1481,8 +1478,8 @@ class _MushafViewState extends State<MushafView>
             }
 
             final double pageLabelLeft =
-                isWideScreen && usableWidth > pageContainerWidth
-                    ? (safeLeft + (usableWidth - pageContainerWidth) / 2 + 16.0)
+                isWideScreen && constraints.maxWidth > pageContainerWidth
+                    ? ((constraints.maxWidth - pageContainerWidth) / 2 + 16.0)
                     : (safeLeft + 16.0);
 
             return Listener(
@@ -1490,12 +1487,8 @@ class _MushafViewState extends State<MushafView>
               child: Stack(
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(
-                      left: safeLeft,
-                      right: safeRight,
-                      top: topPadding,
-                      bottom: bottomPadding,
-                    ),
+                    padding:
+                        EdgeInsets.only(top: topPadding, bottom: bottomPadding),
                     child: Center(
                       child: SizedBox(
                         width: pageContainerWidth,
@@ -1553,7 +1546,7 @@ class _MushafViewState extends State<MushafView>
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         SizedBox(
-                                          width: pageContainerWidth,
+                                          width: constraints.maxWidth,
                                           height: landscapePageHeight,
                                           child:
                                               _buildPageItem(context, pageNum),

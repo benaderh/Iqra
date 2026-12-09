@@ -4,20 +4,14 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.BufferedInputStream;
@@ -43,14 +37,17 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Modular, resumable offline pack installer launched when QuranHW resources are missing.
- * - Quick-start mode downloads only ~52 MB (XLS + Hafs pages) so the user can read immediately.
- * - Supports HTTP Range resume (.part files), parallel downloads (2 workers), automatic retries,
- *   buffered ZIP extraction, and local .zip import without internet.
+ * Direct, resumable offline pack downloader.
+ * - First launch: automatically downloads Hafs Mushaf + timings (~52 MB).
+ * - On-demand launch (EXTRA_REQUESTED_PACK): downloads only the requested pack
+ *   (wi, fonts, ha_audio, wa_audio, or asr_onnx) and returns to the caller.
+ * - Supports HTTP Range resume (.part files), parallel downloads (2 workers),
+ *   automatic retries, and buffered ZIP extraction.
  */
 public class PackSetupActivity extends Activity {
 
     public static final String EXTRA_REQUESTED_PACK = "requested_pack";
+    public static final String EXTRA_RETURN_TO_CALLER = "return_to_caller";
 
     public static final String BASE_PACK_URL =
             "https://github.com/benaderh/Iqra/releases/download/packs-v1/";
@@ -59,7 +56,6 @@ public class PackSetupActivity extends Activity {
     public static final String ASR_MODEL_FILE_NAME =
             "v2_zipformer_zipformer_p_arabic_v3.int8.onnx";
 
-    private static final int REQ_PICK_ZIP = 202;
     private static final int MAX_RETRIES = 3;
     private static final int PARALLEL_DOWNLOADS = 2;
     private static final int BUFFER_SIZE = 65536;
@@ -68,26 +64,15 @@ public class PackSetupActivity extends Activity {
     private TextView statusView;
     private TextView detailView;
     private ProgressBar progressBar;
-
-    private LinearLayout optionsContainer;
-    private RadioGroup riwayaGroup;
-    private RadioButton radioHafs;
-    private RadioButton radioWarsh;
-    private RadioButton radioBoth;
-    private CheckBox cbFonts;
-    private CheckBox cbHaAudio;
-    private CheckBox cbWaAudio;
-    private CheckBox cbAsr;
-
     private Button primaryBtn;
-    private Button enterAppBtn;
-    private Button importZipBtn;
+    private Button cancelBtn;
 
     private final Object mkdirLock = new Object();
     private volatile boolean isRunning = false;
     private volatile boolean isCancelled = false;
     private boolean launchedMain = false;
     private String requestedPackId = null;
+    private boolean returnToCaller = false;
 
     private static class PackItem {
         final String id;
@@ -95,7 +80,6 @@ public class PackSetupActivity extends Activity {
         final String url;
         final String fileName;
         final boolean isZip;
-        final boolean essential;
         final long estimatedBytes;
 
         PackItem(
@@ -104,14 +88,12 @@ public class PackSetupActivity extends Activity {
                 String url,
                 String fileName,
                 boolean isZip,
-                boolean essential,
                 double estimatedMb) {
             this.id = id;
             this.labelAr = labelAr;
             this.url = url;
             this.fileName = fileName;
             this.isZip = isZip;
-            this.essential = essential;
             this.estimatedBytes = Math.round(estimatedMb * 1048576.0);
         }
     }
@@ -121,40 +103,33 @@ public class PackSetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        requestedPackId = getIntent() != null ? getIntent().getStringExtra(EXTRA_REQUESTED_PACK) : null;
-
-        buildUi();
-
-        if (requestedPackId != null && !requestedPackId.isEmpty()) {
-            List<PackItem> singleQueue = buildQueueForRequestedPack(requestedPackId);
-            if (!singleQueue.isEmpty()) {
-                optionsContainer.setVisibility(View.GONE);
-                startInstallQueue(singleQueue);
-                return;
-            }
+        if (getIntent() != null) {
+            requestedPackId = getIntent().getStringExtra(EXTRA_REQUESTED_PACK);
+            returnToCaller = getIntent().getBooleanExtra(EXTRA_RETURN_TO_CALLER, false);
         }
 
-        if (QuranStorage.hasAllOfflinePacks(this)) {
-            launchQMain();
+        buildUi();
+        WindowInsetsHelper.applySystemWindowInsets(this);
+
+        List<PackItem> queue = buildInitialQueue();
+        if (queue.isEmpty()) {
+            finishSuccess();
             return;
         }
 
-        updateSelectionSummary();
+        startInstallQueue(queue);
     }
 
     private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#0F1715"));
-        scroll.setFillViewport(true);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = dp(20);
-        root.setPadding(pad, dp(28), pad, dp(28));
+        root.setGravity(Gravity.CENTER);
+        root.setBackgroundColor(Color.parseColor("#0F1715"));
+        int pad = dp(24);
+        root.setPadding(pad, pad, pad, pad);
 
         titleView = new TextView(this);
-        titleView.setText("إعداد بيانات المصحف والتلاوة");
+        titleView.setText(resolveScreenTitle());
         titleView.setTextColor(Color.WHITE);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
         titleView.setTypeface(null, Typeface.BOLD);
@@ -162,13 +137,13 @@ public class PackSetupActivity extends Activity {
         root.addView(titleView);
 
         statusView = new TextView(this);
-        statusView.setText("اختر الحزمة المناسبة للبدء السريع أو الإكمال لاحقاً");
+        statusView.setText("جاري تحضير التحميل...");
         statusView.setTextColor(Color.parseColor("#A7F3D0"));
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         statusView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpStatus = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpStatus.topMargin = dp(12);
+        lpStatus.topMargin = dp(16);
         root.addView(statusView, lpStatus);
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -176,7 +151,7 @@ public class PackSetupActivity extends Activity {
         progressBar.setProgress(0);
         LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
-        lpBar.topMargin = dp(16);
+        lpBar.topMargin = dp(20);
         root.addView(progressBar, lpBar);
 
         detailView = new TextView(this);
@@ -186,91 +161,20 @@ public class PackSetupActivity extends Activity {
         detailView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpDetail = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpDetail.topMargin = dp(8);
+        lpDetail.topMargin = dp(10);
         root.addView(detailView, lpDetail);
 
-        optionsContainer = new LinearLayout(this);
-        optionsContainer.setOrientation(LinearLayout.VERTICAL);
-        optionsContainer.setBackgroundColor(Color.parseColor("#162320"));
-        int boxPad = dp(14);
-        optionsContainer.setPadding(boxPad, boxPad, boxPad, boxPad);
-        LinearLayout.LayoutParams lpOptions = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpOptions.topMargin = dp(16);
-
-        boolean hasHI = QuranStorage.hasPackHI(this);
-        boolean hasWI = QuranStorage.hasPackWI(this);
-
-        if (!hasHI || !hasWI) {
-            TextView riwayaTitle = new TextView(this);
-            riwayaTitle.setText("1) صفحات المصحف (الأساسية):");
-            riwayaTitle.setTextColor(Color.parseColor("#A7F3D0"));
-            riwayaTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            riwayaTitle.setTypeface(null, Typeface.BOLD);
-            optionsContainer.addView(riwayaTitle);
-
-            riwayaGroup = new RadioGroup(this);
-            riwayaGroup.setOrientation(RadioGroup.VERTICAL);
-
-            radioHafs = createRadioButton("تشغيل سريع: مصحف حفص فقط (~52 MB)" + (hasHI ? " (مثبت)" : ""));
-            radioWarsh = createRadioButton("تشغيل سريع: مصحف ورش فقط (~83 MB)" + (hasWI ? " (مثبت)" : ""));
-            radioBoth = createRadioButton("كلا المصحفين: حفص + ورش (~133 MB)");
-
-            riwayaGroup.addView(radioHafs);
-            riwayaGroup.addView(radioWarsh);
-            riwayaGroup.addView(radioBoth);
-
-            if (!hasHI) {
-                radioHafs.setChecked(true);
-            } else {
-                radioWarsh.setChecked(true);
-            }
-            riwayaGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(RadioGroup group, int checkedId) {
-                    updateSelectionSummary();
-                }
-            });
-            optionsContainer.addView(riwayaGroup);
-        }
-
-        TextView optTitle = new TextView(this);
-        optTitle.setText("2) إضافات اختيارية (يمكن تحميلها لاحقاً):");
-        optTitle.setTextColor(Color.parseColor("#A7F3D0"));
-        optTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        optTitle.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams lpOptTitle = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpOptTitle.topMargin = dp(10);
-        optionsContainer.addView(optTitle, lpOptTitle);
-
-        cbFonts = createCheckBox("خطوط التفسير والمصحف (~49 MB)", QuranStorage.hasPackFonts(this));
-        cbHaAudio = createCheckBox("تلاوة حفص بدون إنترنت (~195 MB)", QuranStorage.hasPackAudioHA(this));
-        cbWaAudio = createCheckBox("تلاوة ورش بدون إنترنت (~114 MB)", QuranStorage.hasPackAudioWA(this));
-        cbAsr = createCheckBox("نموذج التلاوة الذكي بالصوت (~55 MB)", QuranStorage.hasAsrModel(this));
-
-        optionsContainer.addView(cbFonts);
-        optionsContainer.addView(cbHaAudio);
-        optionsContainer.addView(cbWaAudio);
-        optionsContainer.addView(cbAsr);
-
-        root.addView(optionsContainer, lpOptions);
-
         primaryBtn = new Button(this);
-        primaryBtn.setText("بدء التحميل");
+        primaryBtn.setText("إعادة المحاولة");
         primaryBtn.setTextColor(Color.WHITE);
         primaryBtn.setBackgroundColor(Color.parseColor("#10B981"));
+        primaryBtn.setVisibility(View.GONE);
         primaryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                List<PackItem> queue = (requestedPackId != null && !requestedPackId.isEmpty()
-                        && optionsContainer.getVisibility() != View.VISIBLE)
-                        ? buildQueueForRequestedPack(requestedPackId)
-                        : buildSelectedQueue();
+                List<PackItem> queue = buildInitialQueue();
                 if (queue.isEmpty()) {
-                    if (QuranStorage.hasEssentialPacks(PackSetupActivity.this)) {
-                        launchQMain();
-                    }
+                    finishSuccess();
                     return;
                 }
                 startInstallQueue(queue);
@@ -278,87 +182,54 @@ public class PackSetupActivity extends Activity {
         });
         LinearLayout.LayoutParams lpPrimary = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpPrimary.topMargin = dp(18);
+        lpPrimary.topMargin = dp(24);
         root.addView(primaryBtn, lpPrimary);
 
-        enterAppBtn = new Button(this);
-        enterAppBtn.setText("الدخول إلى المصحف الآن");
-        enterAppBtn.setTextColor(Color.WHITE);
-        enterAppBtn.setBackgroundColor(Color.parseColor("#047857"));
-        enterAppBtn.setVisibility(QuranStorage.hasEssentialPacks(this) ? View.VISIBLE : View.GONE);
-        enterAppBtn.setOnClickListener(new View.OnClickListener() {
+        cancelBtn = new Button(this);
+        cancelBtn.setText("إلغاء والعودة للمصحف");
+        cancelBtn.setTextColor(Color.parseColor("#E5E7EB"));
+        cancelBtn.setBackgroundColor(Color.parseColor("#1F2937"));
+        cancelBtn.setVisibility((returnToCaller || QuranStorage.hasEssentialPacks(this))
+                ? View.VISIBLE : View.GONE);
+        cancelBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 isCancelled = true;
-                launchQMain();
+                setResult(RESULT_CANCELED);
+                finish();
             }
         });
-        LinearLayout.LayoutParams lpEnter = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams lpCancel = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpEnter.topMargin = dp(10);
-        root.addView(enterAppBtn, lpEnter);
+        lpCancel.topMargin = dp(12);
+        root.addView(cancelBtn, lpCancel);
 
-        importZipBtn = new Button(this);
-        importZipBtn.setText("استيراد ملف (.zip) من الهاتف بدون إنترنت");
-        importZipBtn.setTextColor(Color.parseColor("#E5E7EB"));
-        importZipBtn.setBackgroundColor(Color.parseColor("#1F2937"));
-        importZipBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openLocalZipPicker();
-            }
-        });
-        LinearLayout.LayoutParams lpExt = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpExt.topMargin = dp(10);
-        root.addView(importZipBtn, lpExt);
-
-        scroll.addView(root);
-        setContentView(scroll);
+        setContentView(root);
     }
 
-    private RadioButton createRadioButton(String text) {
-        RadioButton rb = new RadioButton(this);
-        rb.setText(text);
-        rb.setTextColor(Color.WHITE);
-        rb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        rb.setPadding(dp(4), dp(6), dp(4), dp(6));
-        return rb;
+    private String resolveScreenTitle() {
+        if ("wi".equals(requestedPackId)) return "تحميل مصحف ورش";
+        if ("hi".equals(requestedPackId)) return "تحميل مصحف حفص";
+        if ("ha_audio".equals(requestedPackId)) return "تحميل تلاوة حفص";
+        if ("wa_audio".equals(requestedPackId)) return "تحميل تلاوة ورش";
+        if ("fonts".equals(requestedPackId)) return "تحميل خطوط المصحف والتفسير";
+        if ("asr_onnx".equals(requestedPackId)) return "تحميل نموذج التلاوة الذكي";
+        return "تحميل مصحف حفص";
     }
 
-    private CheckBox createCheckBox(String text, boolean alreadyInstalled) {
-        CheckBox cb = new CheckBox(this);
-        cb.setText(alreadyInstalled ? text + " ✓ (مثبت)" : text);
-        cb.setTextColor(alreadyInstalled ? Color.parseColor("#6EE7B7") : Color.parseColor("#E5E7EB"));
-        cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        cb.setEnabled(!alreadyInstalled);
-        cb.setChecked(false);
-        cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                updateSelectionSummary();
-            }
-        });
-        return cb;
-    }
-
-    private void updateSelectionSummary() {
-        if (isRunning) return;
-        List<PackItem> queue = buildSelectedQueue();
-        long totalEstBytes = 0L;
-        for (PackItem item : queue) {
-            totalEstBytes += item.estimatedBytes;
+    private List<PackItem> buildInitialQueue() {
+        if (requestedPackId != null && !requestedPackId.isEmpty()) {
+            return buildQueueForRequestedPack(requestedPackId);
         }
-        if (queue.isEmpty()) {
-            primaryBtn.setText(QuranStorage.hasEssentialPacks(this)
-                    ? "الحزم المختارة مثبتة بالفعل"
-                    : "اختر حزمة للتحميل");
-            detailView.setText("");
-        } else {
-            double mb = totalEstBytes / 1048576.0;
-            primaryBtn.setText(String.format(Locale.US, "بدء التحميل السريع (%.1f MB)", mb));
-            detailView.setText(String.format(Locale.US, "%d ملفات محددة — يدعم استكمال التحميل عند الانقطاع", queue.size()));
+        // Default first-launch mode: Hafs Mushaf only (~52 MB)
+        List<PackItem> queue = new ArrayList<PackItem>();
+        if (!QuranStorage.hasPackXls(this)) {
+            queue.add(createXlsPack());
         }
+        if (!QuranStorage.hasPackHI(this)) {
+            queue.add(createHiPack());
+        }
+        return queue;
     }
 
     private List<PackItem> buildQueueForRequestedPack(String packId) {
@@ -382,144 +253,32 @@ public class PackSetupActivity extends Activity {
         return queue;
     }
 
-    private List<PackItem> buildSelectedQueue() {
-        List<PackItem> queue = new ArrayList<PackItem>();
-        if (!QuranStorage.hasPackXls(this)) {
-            queue.add(createXlsPack());
-        }
-        if (riwayaGroup != null) {
-            int id = riwayaGroup.getCheckedRadioButtonId();
-            boolean wantHi = (radioHafs != null && id == radioHafs.getId())
-                    || (radioBoth != null && id == radioBoth.getId());
-            boolean wantWi = (radioWarsh != null && id == radioWarsh.getId())
-                    || (radioBoth != null && id == radioBoth.getId());
-            if (wantHi && !QuranStorage.hasPackHI(this)) {
-                queue.add(createHiPack());
-            }
-            if (wantWi && !QuranStorage.hasPackWI(this)) {
-                queue.add(createWiPack());
-            }
-        }
-        if (cbFonts != null && cbFonts.isChecked() && !QuranStorage.hasPackFonts(this)) {
-            queue.add(createFontsPack());
-        }
-        if (cbHaAudio != null && cbHaAudio.isChecked() && !QuranStorage.hasPackAudioHA(this)) {
-            queue.add(createHaAudioPack());
-        }
-        if (cbWaAudio != null && cbWaAudio.isChecked() && !QuranStorage.hasPackAudioWA(this)) {
-            queue.add(createWaAudioPack());
-        }
-        if (cbAsr != null && cbAsr.isChecked() && !QuranStorage.hasAsrModel(this)) {
-            queue.add(createAsrPack());
-        }
-        return queue;
-    }
-
     private PackItem createXlsPack() {
-        return new PackItem("xls", "مواقيت التلاوة (.xls)", BASE_PACK_URL + "pack_xls.zip", "pack_xls.zip", true, true, 2.22);
+        return new PackItem("xls", "مواقيت التلاوة (.xls)", BASE_PACK_URL + "pack_xls.zip", "pack_xls.zip", true, 2.22);
     }
 
     private PackItem createHiPack() {
-        return new PackItem("hi", "صفحات مصحف حفص", BASE_PACK_URL + "pack_hi.zip", "pack_hi.zip", true, true, 50.12);
+        return new PackItem("hi", "صفحات مصحف حفص", BASE_PACK_URL + "pack_hi.zip", "pack_hi.zip", true, 50.12);
     }
 
     private PackItem createWiPack() {
-        return new PackItem("wi", "صفحات مصحف ورش", BASE_PACK_URL + "pack_wi.zip", "pack_wi.zip", true, true, 80.85);
+        return new PackItem("wi", "صفحات مصحف ورش", BASE_PACK_URL + "pack_wi.zip", "pack_wi.zip", true, 80.85);
     }
 
     private PackItem createFontsPack() {
-        return new PackItem("fonts", "خطوط المصحف والتفسير", BASE_PACK_URL + "pack_fonts.zip", "pack_fonts.zip", true, false, 49.07);
+        return new PackItem("fonts", "خطوط المصحف والتفسير", BASE_PACK_URL + "pack_fonts.zip", "pack_fonts.zip", true, 49.07);
     }
 
     private PackItem createHaAudioPack() {
-        return new PackItem("ha_audio", "تلاوة حفص (بدون إنترنت)", BASE_PACK_URL + "pack_ha_audio.zip", "pack_ha_audio.zip", true, false, 194.97);
+        return new PackItem("ha_audio", "تلاوة حفص (بدون إنترنت)", BASE_PACK_URL + "pack_ha_audio.zip", "pack_ha_audio.zip", true, 194.97);
     }
 
     private PackItem createWaAudioPack() {
-        return new PackItem("wa_audio", "تلاوة ورش (بدون إنترنت)", BASE_PACK_URL + "pack_wa_audio.zip", "pack_wa_audio.zip", true, false, 114.48);
+        return new PackItem("wa_audio", "تلاوة ورش (بدون إنترنت)", BASE_PACK_URL + "pack_wa_audio.zip", "pack_wa_audio.zip", true, 114.48);
     }
 
     private PackItem createAsrPack() {
-        return new PackItem("asr_onnx", "نموذج التلاوة الصوتية الذكي", ASR_MODEL_URL, ASR_MODEL_FILE_NAME, false, false, 55.0);
-    }
-
-    private void openLocalZipPicker() {
-        isCancelled = true;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "application/zip",
-                "application/x-zip-compressed",
-                "application/octet-stream"
-        });
-        startActivityForResult(intent, REQ_PICK_ZIP);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_ZIP && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            importZipFromUri(data.getData());
-        }
-    }
-
-    private void importZipFromUri(final Uri uri) {
-        isRunning = true;
-        isCancelled = false;
-        primaryBtn.setVisibility(View.GONE);
-        optionsContainer.setVisibility(View.GONE);
-        statusView.setText("جاري استيراد الملف المضغوط...");
-        detailView.setText("يرجى الانتظار...");
-        progressBar.setIndeterminate(true);
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                File rootDir = QuranStorage.getInternalRoot(PackSetupActivity.this);
-                if (!rootDir.exists()) rootDir.mkdirs();
-                InputStream in = null;
-                boolean ok = false;
-                try {
-                    in = getContentResolver().openInputStream(uri);
-                    if (in != null) {
-                        extractZipStreamSafely(in, rootDir);
-                        ok = true;
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    try { if (in != null) in.close(); } catch (Exception ignored) {}
-                }
-                final boolean success = ok;
-                isRunning = false;
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        progressBar.setIndeterminate(false);
-                        if (!success) {
-                            statusView.setText("تعذر استيراد الملف");
-                            detailView.setText("تأكد من أن الملف بصيغة .zip صالحة.");
-                            optionsContainer.setVisibility(View.VISIBLE);
-                            primaryBtn.setVisibility(View.VISIBLE);
-                            return;
-                        }
-                        if (QuranStorage.hasEssentialPacks(PackSetupActivity.this)) {
-                            enterAppBtn.setVisibility(View.VISIBLE);
-                        }
-                        if (QuranStorage.hasAllOfflinePacks(PackSetupActivity.this)) {
-                            launchQMain();
-                        } else {
-                            statusView.setText("تم الاستيراد بنجاح!");
-                            detailView.setText("يمكنك الدخول للمصحف أو استكمال باقي الحزم.");
-                            optionsContainer.setVisibility(View.VISIBLE);
-                            primaryBtn.setVisibility(View.VISIBLE);
-                            updateSelectionSummary();
-                        }
-                    }
-                });
-            }
-        }).start();
+        return new PackItem("asr_onnx", "نموذج التلاوة الذكي", ASR_MODEL_URL, ASR_MODEL_FILE_NAME, false, 69.34);
     }
 
     private void startInstallQueue(final List<PackItem> queue) {
@@ -527,10 +286,11 @@ public class PackSetupActivity extends Activity {
         isRunning = true;
         isCancelled = false;
         primaryBtn.setVisibility(View.GONE);
-        optionsContainer.setVisibility(View.GONE);
         progressBar.setIndeterminate(false);
         progressBar.setProgress(0);
-        statusView.setText("جاري التحميل المتوازي واستكمال الملفات...");
+        statusView.setText(queue.size() == 1
+                ? "جاري تحميل: " + queue.get(0).labelAr
+                : "جاري تحميل البيانات...");
         detailView.setText("جاري الاتصال بالخادم...");
 
         new Thread(new Runnable() {
@@ -558,7 +318,6 @@ public class PackSetupActivity extends Activity {
                     initialBytes.addAndGet(r.get());
                 }
 
-                // UI progress ticker
                 final AtomicBoolean tickerRunning = new AtomicBoolean(true);
                 Thread ticker = new Thread(new Runnable() {
                     @Override
@@ -592,9 +351,6 @@ public class PackSetupActivity extends Activity {
                                                 mbPerSec,
                                                 done,
                                                 totalItems));
-                                    }
-                                    if (QuranStorage.hasEssentialPacks(PackSetupActivity.this)) {
-                                        enterAppBtn.setVisibility(View.VISIBLE);
                                     }
                                 }
                             });
@@ -652,20 +408,15 @@ public class PackSetupActivity extends Activity {
                     @Override
                     public void run() {
                         if (isCancelled) return;
-                        boolean essentialsOk = QuranStorage.hasEssentialPacks(PackSetupActivity.this);
-                        if (essentialsOk) {
-                            enterAppBtn.setVisibility(View.VISIBLE);
-                        }
                         if (failed) {
-                            statusView.setText("توقف التحميل عند: " + (errName != null ? errName : "حزمة"));
-                            detailView.setText("تم حفظ التقدم. اضغط إعادة المحاولة لاستكمال التحميل من حيث توقف.");
+                            statusView.setText("تعذر إكمال التحميل: " + (errName != null ? errName : "حزمة"));
+                            detailView.setText("تم حفظ التقدم. اضغط إعادة المحاولة لاستكمال التحميل.");
                             primaryBtn.setText("استكمال التحميل");
                             primaryBtn.setVisibility(View.VISIBLE);
-                            optionsContainer.setVisibility(View.VISIBLE);
                             return;
                         }
                         progressBar.setProgress(1000);
-                        launchQMain();
+                        finishSuccess();
                     }
                 });
             }
@@ -692,7 +443,6 @@ public class PackSetupActivity extends Activity {
                 int code = conn.getResponseCode();
 
                 if (code == 416) {
-                    // Range not satisfiable: either already complete or corrupted length
                     long remoteTotal = parseTotalFromContentRange(conn.getHeaderField("Content-Range"));
                     conn.disconnect();
                     conn = null;
@@ -920,6 +670,15 @@ public class PackSetupActivity extends Activity {
             }
         } finally {
             if (zis != null) zis.close();
+        }
+    }
+
+    private void finishSuccess() {
+        if (returnToCaller) {
+            setResult(RESULT_OK);
+            finish();
+        } else {
+            launchQMain();
         }
     }
 

@@ -536,15 +536,15 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
-  Widget _buildTopBar(ThemeColors c, AppState app, double topSafe, double safeLeft, double safeRight) {
+  Widget _buildTopBar(ThemeColors c, AppState app, double topSafe) {
     final bool isVisible = _showBars || widget.isRecording;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOutCubic,
       top: isVisible ? topSafe : -80.0,
-      left: safeLeft,
-      right: safeRight,
+      left: 0,
+      right: 0,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: isVisible ? 1.0 : 0.0,
@@ -810,7 +810,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     );
   }
 
-  Widget _buildBottomBar(ThemeColors c, AppState app, double bottomSafe, double safeLeft, double safeRight) {
+  Widget _buildBottomBar(ThemeColors c, AppState app, double bottomSafe) {
     final bool isVisible = _showBars || widget.isRecording;
 
     return AnimatedPositioned(
@@ -819,8 +819,8 @@ class _TrackingScreenState extends State<TrackingScreen>
       bottom: (!app.isMushafMode && _isAutoScrolling.value)
           ? -90.0 - bottomSafe
           : (isVisible ? bottomSafe : -90.0 - bottomSafe),
-      left: safeLeft,
-      right: safeRight,
+      left: 0,
+      right: 0,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: (!app.isMushafMode && _isAutoScrolling.value)
@@ -955,7 +955,6 @@ class _TrackingScreenState extends State<TrackingScreen>
     final bottom = MediaQuery.paddingOf(context).bottom;
     final top = MediaQuery.paddingOf(context).top;
     final safeLeft = MediaQuery.paddingOf(context).left;
-    final safeRight = MediaQuery.paddingOf(context).right;
     final double pageLabelLeft = safeLeft + 16.0;
     final app = AppState.instance;
 
@@ -996,10 +995,10 @@ class _TrackingScreenState extends State<TrackingScreen>
                     if (verseContentChild != null) verseContentChild,
 
                     // Top Action Bar (Search | Warsh | Hafs | Listen | Reading | Menu)
-                    _buildTopBar(c, app, top, safeLeft, safeRight),
+                    _buildTopBar(c, app, top),
 
                     // Bottom Action Bar (Exact QIqra Bar: Sora | Return | Page | Jouz)
-                    _buildBottomBar(c, app, bottom, safeLeft, safeRight),
+                    _buildBottomBar(c, app, bottom),
 
                     // AI Model Download Progress Overlay
                     ValueListenableBuilder<ModelDownloadProgress>(
