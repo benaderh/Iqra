@@ -34,13 +34,6 @@ class ExternalMushafView extends StatefulWidget {
 }
 
 class _ExternalMushafViewState extends State<ExternalMushafView> {
-  static const List<double> _darkInvertMatrix = <double>[
-    -1, 0, 0, 0, 255, //
-    0, -1, 0, 0, 255, //
-    0, 0, -1, 0, 255, //
-    0, 0, 0, 1, 0, //
-  ];
-
   late PageController _pageController;
   int _currentPage = 1;
   bool _isProgrammaticJump = false;
@@ -293,6 +286,13 @@ class _WarshVectorPage extends StatefulWidget {
 }
 
 class _WarshVectorPageState extends State<_WarshVectorPage> {
+  static const List<double> _darkInvertMatrix = <double>[
+    -1, 0, 0, 0, 255, //
+    0, -1, 0, 0, 255, //
+    0, 0, -1, 0, 255, //
+    0, 0, 0, 1, 0, //
+  ];
+
   WarshPageGeometry? _geometry;
 
   @override
@@ -333,7 +333,7 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
   }
 
   bool _isAyahCompleted(int surah, int ayah) {
-    return widget.controller.isGreen(surah, ayah, 0);
+    return widget.controller.getWordStatus(ayah, 0, surah: surah) == 1;
   }
 
   void _handleTap(Offset localPos, Size renderSize) {
@@ -415,7 +415,9 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
                       final e = errors[idx];
                       final expected = e.expectedPh;
                       final predicted = e.predictedPh;
-                      final rule = e.expectedRule?.name ?? '';
+                      final rule = e.expectedRule == null
+                          ? ''
+                          : e.expectedRule.toString().split('.').last;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
