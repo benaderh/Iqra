@@ -675,7 +675,6 @@ class _WarshPolygonPainter extends CustomPainter {
       ),
     ];
   }
-  }
 
   @override
   bool shouldRepaint(covariant _WarshPolygonPainter oldDelegate) {
