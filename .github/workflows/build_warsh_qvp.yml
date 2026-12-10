@@ -24,16 +24,45 @@ jobs:
           git clone --depth 1 --branch v0.8.0 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine || git clone --depth 1 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine
           git clone --depth 1 https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
 
-      - name: Inspect qvp-convert CLI and warsh SVG layout
+      - name: Build Warsh QVP pack
         run: |
-          echo "=== quran-svg warsh contents ==="
-          find /tmp/quran-svg/mushafs/warsh -maxdepth 3
+          echo "=== warsh/kfqc subdirs ==="
+          ls -la /tmp/quran-svg/mushafs/warsh/kfqc || true
           echo "=== quran-engine scripts ==="
           ls -la /tmp/quran-engine/scripts || true
-          echo "=== qvp-convert help ==="
+          grep -rn "atlas\.qva" /tmp/quran-engine/crates /tmp/quran-engine/scripts || true
+
+          SVG_DIR=$(find /tmp/quran-svg/mushafs/warsh -type d -name "svg" | head -n 1)
+          WORDS_DIR=$(find /tmp/quran-svg/mushafs/warsh -type d -path "*/index/by-page" | head -n 1)
+          echo "SVG_DIR=$SVG_DIR"
+          echo "WORDS_DIR=$WORDS_DIR"
+
+          mkdir -p /tmp/warsh_out
           cd /tmp/quran-engine
-          cargo run --release --bin qvp-convert -- --help || true
-          for sub in svg2qvp atlas batch pack convert; do
-            echo "--- subcommand: $sub ---"
-            cargo run --release --bin qvp-convert -- "$sub" --help || true
-          done
+          if [ -n "$WORDS_DIR" ]; then
+            cargo run --release --bin qvp-convert -- batch "$SVG_DIR" /tmp/warsh_out "$WORDS_DIR"
+          else
+            cargo run --release --bin qvp-convert -- batch "$SVG_DIR" /tmp/warsh_out
+          fi
+
+          echo "=== warsh_out summary ==="
+          ls -la /tmp/warsh_out | head -n 40
+          echo "Total qvp files: $(find /tmp/warsh_out -maxdepth 1 -name '*.qvp' | wc -l)"
+          echo "Has atlas.qva: $(test -f /tmp/warsh_out/atlas.qva && echo yes || echo no)"
+
+          if [ -f /tmp/warsh_out/atlas.qva ] || [ "$(find /tmp/warsh_out -maxdepth 1 -name '*.qvp' | wc -l)" -gt 0 ]; then
+            tar -cJf /tmp/pages_warsh.tar.xz -C /tmp/warsh_out .
+            ls -lh /tmp/pages_warsh.tar.xz
+          fi
+
+      - name: Upload pages_warsh.tar.xz to packs-v1 release
+        if: ${{ inputs.upload_to_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f /tmp/pages_warsh.tar.xz ]; then
+            gh release upload packs-v1 /tmp/pages_warsh.tar.xz --clobber
+          else
+            echo "pages_warsh.tar.xz was not created"
+            exit 1
+          fi
