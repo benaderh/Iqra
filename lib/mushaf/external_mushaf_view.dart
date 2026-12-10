@@ -442,12 +442,11 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
 
     if (isLandscape) {
       return SafeArea(
-        top: false,
-        bottom: false,
-        left: false,
+        top: true,
+        bottom: true,
+        left: true,
         right: true,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
           child: AspectRatio(
             aspectRatio: aspect,
             child: pageContent,
@@ -461,18 +460,13 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
       bottom: true,
       left: true,
       right: true,
-      child: ClipRect(
-        child: Transform.scale(
-          scale: 1.14,
-          child: SizedBox.expand(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: SizedBox(
-                width: viewBox.width,
-                height: viewBox.height,
-                child: pageContent,
-              ),
-            ),
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: viewBox.width,
+            height: viewBox.height,
+            child: pageContent,
           ),
         ),
       ),
