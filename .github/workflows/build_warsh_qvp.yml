@@ -16,30 +16,22 @@ jobs:
       contents: write
 
     steps:
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-
       - name: Clone quran-engine and quran-svg
         run: |
           git clone --depth 1 --branch v0.8.0 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine || git clone --depth 1 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine
           git clone --depth 1 https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
 
-      - name: Diagnose warsh SVG and qvp-convert batch
+      - name: Inspect quran-svg hafs vs warsh and quran-svg scripts
         run: |
-          echo "=== quran-svg root ==="
-          ls -la /tmp/quran-svg
-          echo "=== quran-svg mushafs ==="
-          ls -la /tmp/quran-svg/mushafs || true
-          echo "=== quran-svg warsh/kfqc/svg count and sample ==="
-          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg | wc -l
-          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg | head -n 25
-          echo "=== quran-svg warsh/kfqc/svg-br count and sample ==="
-          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg-br | wc -l
-          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg-br | head -n 25
-          echo "=== quran-svg index/assets ==="
-          find /tmp/quran-svg -maxdepth 3 -iname "*index*" -o -iname "*surah*" -o -iname "*by-page*" | head -n 40
-          echo "=== qvp-convert surah-name & atlas logic ==="
-          grep -rn -C 12 "surah-name asset set" /tmp/quran-engine/crates/qvp-convert/src || true
-          grep -rn -C 12 "atlas:" /tmp/quran-engine/crates/qvp-convert/src || true
-          echo "=== quran-engine main recent commits ==="
-          git ls-remote --tags https://github.com/quran-ws/quran-engine.git | tail -n 10 || true
+          echo "=== quran-svg README ==="
+          cat /tmp/quran-svg/README.md
+          echo "=== quran-svg scripts & tools ==="
+          ls -la /tmp/quran-svg/scripts /tmp/quran-svg/tools
+          echo "=== quran-svg hafs tree ==="
+          find /tmp/quran-svg/mushafs/hafs -maxdepth 3
+          echo "=== warsh non-3digit svg filenames ==="
+          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg | grep -vE '^[0-9]{3}\.svg$' | head -n 30
+          echo "=== warsh svg/002.svg head ==="
+          head -n 30 /tmp/quran-svg/mushafs/warsh/kfqc/svg/002.svg
+          echo "=== warsh json/002.json head ==="
+          head -n 30 /tmp/quran-svg/mushafs/warsh/kfqc/json/002.json
