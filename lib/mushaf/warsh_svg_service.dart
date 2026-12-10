@@ -228,9 +228,9 @@ class WarshSvgService {
     if (!svgFile.existsSync() || !jsonFile.existsSync()) return null;
 
     try {
-      // Read only the first 1024 bytes of the SVG to extract viewBox quickly.
+      // Read up to 4096 bytes of the SVG to extract viewBox quickly.
       final raf = await svgFile.open();
-      final headerBytes = await raf.read(1024);
+      final headerBytes = await raf.read(4096);
       await raf.close();
       final header = utf8.decode(headerBytes, allowMalformed: true);
       final vbMatch = _viewBoxRegex.firstMatch(header);
@@ -247,46 +247,93 @@ class WarshSvgService {
         }
       }
 
-      final jsonStr = await jsonFile.readAsString();
-      final rawList = jsonDecode(jsonStr) as List<dynamic>;
       final ayahs = <WarshAyahPolygon>[];
+      if (jsonFile.existsSync()) {
+        final jsonStr = await jsonFile.readAsString();
+        final rawList = jsonDecode(jsonStr) as List<dynamic>;
 
-      for (final item in rawList) {
-        if (item is! Map<String, dynamic>) continue;
-        final surah = (item['surahNumber'] as num?)?.toInt();
-        final ayah = (item['ayahNumber'] as num?)?.toInt();
-        if (surah == null || ayah == null) continue;
-        final mx = (item['x'] as num?)?.toDouble() ?? 0.0;
-        final my = (item['y'] as num?)?.toDouble() ?? 0.0;
-        final polyStr = item['polygon'] as String? ?? '';
-        final points = <Offset>[];
-        for (final pair in polyStr.trim().split(RegExp(r'\s+'))) {
-          final xy = pair.split(',');
-          if (xy.length == 2) {
-            final px = double.tryParse(xy[0]);
-            final py = double.tryParse(xy[1]);
-            if (px != null && py != null) {
-              points.add(Offset(px, py));
+        for (final item in rawList) {
+          if (item is! Map<String, dynamic>) continue;
+          final surah = (item['surahNumber'] as num?)?.toInt();
+          final ayah = (item['ayahNumber'] as num?)?.toInt();
+          if (surah == null || ayah == null) continue;
+          final mx = (item['x'] as num?)?.toDouble() ?? 0.0;
+          final my = (item['y'] as num?)?.toDouble() ?? 0.0;
+          final polyStr = item['polygon'] as String? ?? '';
+          final points = <Offset>[];
+          for (final pair in polyStr.trim().split(RegExp(r'\s+'))) {
+            final xy = pair.split(',');
+            if (xy.length == 2) {
+              final px = double.tryParse(xy[0]);
+              final py = double.tryParse(xy[1]);
+              if (px != null && py != null) {
+                points.add(Offset(px, py));
+              }
             }
           }
+          if (points.length >= 3) {
+            ayahs.add(WarshAyahPolygon(
+              surah: surah,
+              ayah: ayah,
+              markerX: mx,
+              markerY: my,
+              points: points,
+            ));
+          }
         }
-        if (points.length >= 3) {
-          ayahs.add(WarshAyahPolygon(
-            surah: surah,
-            ayah: ayah,
-            markerX: mx,
-            markerY: my,
-            points: points,
-          ));
-        }
+      }
+
+      if (ayahs.isEmpty) {
+        ayahs.addAll(_parseSvgPolygonsFallback(await svgFile.readAsString()));
       }
 
       final geom = WarshPageGeometry(viewBox: viewBox, ayahs: ayahs);
       _geometryCache[page] = geom;
       return geom;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('WarshSvgService.loadPageGeometry($page) error: $e');
       return null;
     }
+  }
+
+  static final RegExp _svgAyahPathRegex = RegExp(
+    r'<path[^>]*class="ayahPolygon"[^>]*>',
+    caseSensitive: false,
+  );
+  static final RegExp _attrAyahRegex = RegExp(r'\bayah="(\d+)"');
+  static final RegExp _attrSurahRegex = RegExp(r'\bsurah="(\d+)"');
+  static final RegExp _attrDRegex = RegExp(r'\bd="([^"]+)"');
+  static final RegExp _numPairRegex = RegExp(
+    r'(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)',
+  );
+
+  static List<WarshAyahPolygon> _parseSvgPolygonsFallback(String svgText) {
+    final result = <WarshAyahPolygon>[];
+    for (final m in _svgAyahPathRegex.allMatches(svgText)) {
+      final tag = m.group(0) ?? '';
+      final s = int.tryParse(_attrSurahRegex.firstMatch(tag)?.group(1) ?? '');
+      final a = int.tryParse(_attrAyahRegex.firstMatch(tag)?.group(1) ?? '');
+      final d = _attrDRegex.firstMatch(tag)?.group(1);
+      if (s == null || a == null || d == null) continue;
+      final points = <Offset>[];
+      for (final pm in _numPairRegex.allMatches(d)) {
+        final px = double.tryParse(pm.group(1)!);
+        final py = double.tryParse(pm.group(2)!);
+        if (px != null && py != null) {
+          points.add(Offset(px, py));
+        }
+      }
+      if (points.length >= 3) {
+        result.add(WarshAyahPolygon(
+          surah: s,
+          ayah: a,
+          markerX: points.first.dx,
+          markerY: points.first.dy,
+          points: points,
+        ));
+      }
+    }
+    return result;
   }
 
   /// Finds the Warsh Mushaf page (1..604) containing ([surah], [ayah]).

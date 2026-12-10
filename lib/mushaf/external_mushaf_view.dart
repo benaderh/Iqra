@@ -299,17 +299,28 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
   ];
 
   WarshPageGeometry? _geometry;
-  int _paintRevision = 0;
+  late Listenable _repaintListenable;
 
   @override
   void initState() {
     super.initState();
+    _repaintListenable = _buildRepaintListenable();
     _loadGeometry();
   }
+
+  Listenable _buildRepaintListenable() => Listenable.merge([
+    widget.controller,
+    widget.controller.activeAyah,
+    AppState.instance.blurModeNotifier,
+    AppState.instance.listenModeNotifier,
+  ]);
 
   @override
   void didUpdateWidget(covariant _WarshVectorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _repaintListenable = _buildRepaintListenable();
+    }
     if (oldWidget.pageNumber != widget.pageNumber) {
       _geometry = null;
       _loadGeometry();
@@ -378,9 +389,7 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
           isRecording: widget.isRecording,
           onAyahTap: () {
             if (mounted) {
-              setState(() {
-                _paintRevision++;
-              });
+              setState(() {});
             }
           },
         );
@@ -435,7 +444,7 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
       return SafeArea(
         top: false,
         bottom: false,
-        left: true,
+        left: false,
         right: true,
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -452,13 +461,18 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
       bottom: true,
       left: true,
       right: true,
-      child: SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: SizedBox(
-            width: viewBox.width,
-            height: viewBox.height,
-            child: pageContent,
+      child: ClipRect(
+        child: Transform.scale(
+          scale: 1.14,
+          child: SizedBox.expand(
+            child: FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: viewBox.width,
+                height: viewBox.height,
+                child: pageContent,
+              ),
+            ),
           ),
         ),
       ),
@@ -478,36 +492,16 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
               svgWidget,
               if (geom != null)
                 SizedBox.expand(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      widget.controller,
-                      widget.controller.activeAyah,
-                      AppState.instance.blurModeNotifier,
-                      AppState.instance.listenModeNotifier,
-                    ]),
-                    builder: (context, _) {
-                      _paintRevision++;
-                      final (activeSurah, activeAyah) =
-                          widget.controller.recitationCoordinate;
-                      final isBlurEffective =
-                          AppState.instance.isBlurMode &&
-                          !AppState.instance.isListenMode;
-                      return SizedBox.expand(
-                        child: CustomPaint(
-                          painter: _WarshPolygonPainter(
-                            geometry: geom,
-                            activeSurah: activeSurah,
-                            activeAyah: activeAyah,
-                            isDark: widget.isDark,
-                            isBlurEffective: isBlurEffective,
-                            pageBgColor: widget.pageBgColor,
-                            revision: _paintRevision,
-                            hasError: _hasAyahError,
-                            isCompleted: _isAyahCompleted,
-                          ),
-                        ),
-                      );
-                    },
+                  child: CustomPaint(
+                    painter: _WarshPolygonPainter(
+                      repaint: _repaintListenable,
+                      geometry: geom,
+                      controller: widget.controller,
+                      isDark: widget.isDark,
+                      pageBgColor: widget.pageBgColor,
+                      hasError: _hasAyahError,
+                      isCompleted: _isAyahCompleted,
+                    ),
                   ),
                 ),
             ],
@@ -520,31 +514,30 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
 
 class _WarshPolygonPainter extends CustomPainter {
   final WarshPageGeometry geometry;
-  final int activeSurah;
-  final int? activeAyah;
+  final HighlightingController controller;
   final bool isDark;
-  final bool isBlurEffective;
   final Color pageBgColor;
-  final int revision;
   final bool Function(int surah, int ayah) hasError;
   final bool Function(int surah, int ayah) isCompleted;
 
   _WarshPolygonPainter({
+    required Listenable repaint,
     required this.geometry,
-    required this.activeSurah,
-    required this.activeAyah,
+    required this.controller,
     required this.isDark,
-    required this.isBlurEffective,
     required this.pageBgColor,
-    required this.revision,
     required this.hasError,
     required this.isCompleted,
-  });
+  }) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
     final vb = geometry.viewBox;
     if (vb.width <= 0 || vb.height <= 0) return;
+
+    final (activeSurah, activeAyah) = controller.recitationCoordinate;
+    final isBlurEffective =
+        AppState.instance.isBlurMode && !AppState.instance.isListenMode;
 
     final scaleX = size.width / vb.width;
     final scaleY = size.height / vb.height;
@@ -630,11 +623,9 @@ class _WarshPolygonPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WarshPolygonPainter oldDelegate) {
-    return oldDelegate.revision != revision ||
-        oldDelegate.geometry != geometry ||
-        oldDelegate.activeSurah != activeSurah ||
-        oldDelegate.activeAyah != activeAyah ||
+    return oldDelegate.geometry != geometry ||
+        oldDelegate.controller != controller ||
         oldDelegate.isDark != isDark ||
-        oldDelegate.isBlurEffective != isBlurEffective;
+        oldDelegate.pageBgColor != pageBgColor;
   }
 }
