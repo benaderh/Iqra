@@ -299,6 +299,54 @@ class WarshSvgService {
     return _ayahToPageIndex?[(surah, ayah)];
   }
 
+  /// Synchronously returns the first (surah, ayah) on [page] (1..604) if available.
+  (int, int)? getFirstAyahOnPageSync(int page) {
+    final ayahs = _getPageAyahsSync(page);
+    if (ayahs == null || ayahs.isEmpty) return null;
+    return (ayahs.first.surah, ayahs.first.ayah);
+  }
+
+  /// Synchronously checks whether ([surah], [ayah]) is on Warsh [page].
+  bool isAyahOnPageSync({
+    required int pageNumber,
+    required int surah,
+    required int ayah,
+  }) {
+    final ayahs = _getPageAyahsSync(pageNumber);
+    if (ayahs == null) return false;
+    return ayahs.any((a) => a.surah == surah && a.ayah == ayah);
+  }
+
+  List<WarshAyahPolygon>? _getPageAyahsSync(int page) {
+    final cached = _geometryCache[page];
+    if (cached != null) return cached.ayahs;
+    final base = _baseDirPath;
+    if (base == null || page < 1 || page > totalPages) return null;
+    final p = page.toString().padLeft(3, '0');
+    final jsonFile = File('$base/json/$p.json');
+    if (!jsonFile.existsSync()) return null;
+    try {
+      final rawList = jsonDecode(jsonFile.readAsStringSync()) as List<dynamic>;
+      final ayahs = <WarshAyahPolygon>[];
+      for (final item in rawList) {
+        if (item is! Map<String, dynamic>) continue;
+        final s = (item['surahNumber'] as num?)?.toInt();
+        final a = (item['ayahNumber'] as num?)?.toInt();
+        if (s == null || a == null) continue;
+        ayahs.add(WarshAyahPolygon(
+          surah: s,
+          ayah: a,
+          markerX: (item['x'] as num?)?.toDouble() ?? 0.0,
+          markerY: (item['y'] as num?)?.toDouble() ?? 0.0,
+          points: const [],
+        ));
+      }
+      return ayahs;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Map<(int, int), int> _buildAyahIndex(String baseDirPath) {
     final map = <(int, int), int>{};
     for (int page = 1; page <= totalPages; page++) {

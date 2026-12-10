@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:recite_quran/recite_quran.dart' as rq;
 
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
@@ -162,6 +161,8 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
                   pageNumber: pageNum,
                   controller: widget.controller,
                   isDark: isDark,
+                  isRecording: widget.isRecording,
+                  pageBgColor: bgColor,
                   onPageTap: widget.onPageTap,
                 );
               },
@@ -272,12 +273,16 @@ class _WarshVectorPage extends StatefulWidget {
   final int pageNumber;
   final HighlightingController controller;
   final bool isDark;
+  final bool isRecording;
+  final Color pageBgColor;
   final VoidCallback? onPageTap;
 
   const _WarshVectorPage({
     required this.pageNumber,
     required this.controller,
     required this.isDark,
+    required this.isRecording,
+    required this.pageBgColor,
     this.onPageTap,
   });
 
@@ -294,6 +299,7 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
   ];
 
   WarshPageGeometry? _geometry;
+  int _paintRevision = 0;
 
   @override
   void initState() {
@@ -321,15 +327,18 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
     }
   }
 
-  List<rq.ReciterError> _errorsForAyah(int surah, int ayah) {
-    final collected = <rq.ReciterError>[];
+  bool _hasAyahError(int surah, int ayah) {
     for (int w = 0; w < 64; w++) {
+      if (widget.controller.isWordRed(ayah, w, surah: surah) ||
+          widget.controller.isWordYellow(ayah, w, surah: surah)) {
+        return true;
+      }
       final errs = widget.controller.getWordErrors(ayah, w, surah: surah);
       if (errs != null && errs.isNotEmpty) {
-        collected.addAll(errs);
+        return true;
       }
     }
-    return collected;
+    return false;
   }
 
   bool _isAyahCompleted(int surah, int ayah) {
@@ -350,12 +359,32 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
 
     for (final ayah in geom.ayahs) {
       if (_pointInPolygon(tapPoint, ayah.points)) {
-        final errs = _errorsForAyah(ayah.surah, ayah.ayah);
-        if (errs.isNotEmpty) {
-          _showAyahErrorsSheet(ayah.surah, ayah.ayah, errs);
-          return;
+        int errorWordIdx = 0;
+        for (int w = 0; w < 64; w++) {
+          if (widget.controller.isWordRed(ayah.ayah, w, surah: ayah.surah) ||
+              widget.controller.isWordYellow(ayah.ayah, w, surah: ayah.surah)) {
+            errorWordIdx = w;
+            break;
+          }
         }
-        break;
+
+        QuranInteractionService.handleWordTap(
+          context: context,
+          surah: ayah.surah,
+          ayah: ayah.ayah,
+          wordIndex: errorWordIdx,
+          wordText: '',
+          controller: widget.controller,
+          isRecording: widget.isRecording,
+          onAyahTap: () {
+            if (mounted) {
+              setState(() {
+                _paintRevision++;
+              });
+            }
+          },
+        );
+        return;
       }
     }
     widget.onPageTap?.call();
@@ -373,99 +402,6 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
       if (intersect) inside = !inside;
     }
     return inside;
-  }
-
-  void _showAyahErrorsSheet(
-    int surah,
-    int ayah,
-    List<rq.ReciterError> errors,
-  ) {
-    final isDark = widget.isDark;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: isDark ? const Color(0xFF111827) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ملاحظات التلاوة — سورة $surah : آية $ayah',
-                  style: TextStyle(
-                    fontFamily: 'cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: errors.length,
-                    separatorBuilder: (_, __) => const Divider(height: 12),
-                    itemBuilder: (_, idx) {
-                      final e = errors[idx];
-                      final expected = e.expectedPh;
-                      final predicted = e.predictedPh;
-                      final rule = e.expectedRule == null
-                          ? ''
-                          : e.expectedRule.toString().split('.').last;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (expected.isNotEmpty)
-                            Text(
-                              'المطلوب: $expected',
-                              style: TextStyle(
-                                fontFamily: 'cairo',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? const Color(0xFF34D399)
-                                    : const Color(0xFF059669),
-                              ),
-                            ),
-                          if (predicted.isNotEmpty)
-                            Text(
-                              'المقروء: $predicted',
-                              style: TextStyle(
-                                fontFamily: 'cairo',
-                                fontSize: 14,
-                                color: isDark
-                                    ? const Color(0xFFF87171)
-                                    : const Color(0xFFDC2626),
-                              ),
-                            ),
-                          if (rule.isNotEmpty)
-                            Text(
-                              'الحكم: $rule',
-                              style: TextStyle(
-                                fontFamily: 'cairo',
-                                fontSize: 13,
-                                color: isDark
-                                    ? Colors.white70
-                                    : Colors.black54,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override
@@ -510,17 +446,26 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
                     listenable: Listenable.merge([
                       widget.controller,
                       widget.controller.activeAyah,
+                      AppState.instance.blurModeNotifier,
+                      AppState.instance.listenModeNotifier,
                     ]),
                     builder: (context, _) {
+                      _paintRevision++;
                       final (activeSurah, activeAyah) =
                           widget.controller.recitationCoordinate;
+                      final isBlurEffective =
+                          AppState.instance.isBlurMode &&
+                          !AppState.instance.isListenMode;
                       return CustomPaint(
                         painter: _WarshPolygonPainter(
                           geometry: geom,
                           activeSurah: activeSurah,
                           activeAyah: activeAyah,
                           isDark: widget.isDark,
-                          hasError: (s, a) => _errorsForAyah(s, a).isNotEmpty,
+                          isBlurEffective: isBlurEffective,
+                          pageBgColor: widget.pageBgColor,
+                          revision: _paintRevision,
+                          hasError: _hasAyahError,
                           isCompleted: _isAyahCompleted,
                         ),
                       );
@@ -549,6 +494,9 @@ class _WarshPolygonPainter extends CustomPainter {
   final int activeSurah;
   final int? activeAyah;
   final bool isDark;
+  final bool isBlurEffective;
+  final Color pageBgColor;
+  final int revision;
   final bool Function(int surah, int ayah) hasError;
   final bool Function(int surah, int ayah) isCompleted;
 
@@ -557,6 +505,9 @@ class _WarshPolygonPainter extends CustomPainter {
     required this.activeSurah,
     required this.activeAyah,
     required this.isDark,
+    required this.isBlurEffective,
+    required this.pageBgColor,
+    required this.revision,
     required this.hasError,
     required this.isCompleted,
   });
@@ -576,8 +527,9 @@ class _WarshPolygonPainter extends CustomPainter {
           ayah.ayah == activeAyah;
       final err = hasError(ayah.surah, ayah.ayah);
       final done = !isActive && !err && isCompleted(ayah.surah, ayah.ayah);
+      final shouldHide = isBlurEffective && !isActive && !err && !done;
 
-      if (!isActive && !err && !done) continue;
+      if (!isActive && !err && !done && !shouldHide) continue;
 
       final path = Path();
       for (int i = 0; i < ayah.points.length; i++) {
@@ -591,6 +543,25 @@ class _WarshPolygonPainter extends CustomPainter {
         }
       }
       path.close();
+
+      if (shouldHide) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = pageBgColor.withValues(alpha: 0.97)
+            ..style = PaintingStyle.fill,
+        );
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = isDark
+                ? const Color(0x3394A3B8)
+                : const Color(0x3364748B)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.8,
+        );
+        continue;
+      }
 
       final Color fillColor;
       if (err) {
@@ -630,9 +601,11 @@ class _WarshPolygonPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WarshPolygonPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
+    return oldDelegate.revision != revision ||
+        oldDelegate.geometry != geometry ||
         oldDelegate.activeSurah != activeSurah ||
         oldDelegate.activeAyah != activeAyah ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.isDark != isDark ||
+        oldDelegate.isBlurEffective != isBlurEffective;
   }
 }
