@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/app_state.dart';
@@ -183,6 +184,14 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
     }
   }
 
+  // Dark-mode inversion matrix so light-paper Warsh pages match Hafs OLED dark theme
+  static const ColorFilter _darkModeInvertFilter = ColorFilter.matrix(<double>[
+    -1,  0,  0, 0, 255,
+     0, -1,  0, 0, 255,
+     0,  0, -1, 0, 255,
+     0,  0,  0, 1,   0,
+  ]);
+
   @override
   Widget build(BuildContext context) {
     final app = AppState.instance;
@@ -214,6 +223,22 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
     const double barHeight = 32.0;
     final double topPadding = isLandscape ? 0.0 : (safeTop + (widget.showBars ? barHeight : 0.0));
     final double bottomPadding = safeBottom + (widget.showBars ? barHeight : 0.0);
+
+    Widget buildPageImage(File imageFile, {double? width, double? height, BoxFit fit = BoxFit.contain, required int pageNum}) {
+      Widget img = Image.file(
+        imageFile,
+        width: width,
+        height: height,
+        fit: fit,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => _buildFallback(pageNum, isDark),
+      );
+      if (isDark) {
+        img = ColorFiltered(colorFilter: _darkModeInvertFilter, child: img);
+      }
+      return img;
+    }
 
     Widget readerContent;
     if (isLandscape) {
@@ -249,14 +274,12 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
 
                 Widget content;
                 if (imageFile != null) {
-                  content = Image.file(
+                  content = buildPageImage(
                     imageFile,
                     width: screenWidth,
                     height: pageHeight,
                     fit: BoxFit.fill,
-                    filterQuality: FilterQuality.medium,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => _buildFallback(pageNum, isDark),
+                    pageNum: pageNum,
                   );
                 } else {
                   content = SizedBox(
@@ -285,38 +308,52 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
         },
       );
     } else {
-      readerContent = Directionality(
-        textDirection: TextDirection.rtl,
-        child: PageView.builder(
-          controller: _pageController,
-          physics: const BouncingScrollPhysics(),
-          itemCount: 604,
-          onPageChanged: _onPageChanged,
-          itemBuilder: (context, index) {
-            final pageNum = index + 1;
-            final imageFile = QuranImageService.getPageImage(pageNum, riwaya: widget.riwaya);
+      readerContent = LayoutBuilder(
+        builder: (context, constraints) {
+          final double usableHeight = math.max(0.0, constraints.maxHeight);
+          final bool isWideScreen = constraints.maxWidth > 650;
+          final double pageContainerWidth = isWideScreen
+              ? math.min(constraints.maxWidth, usableHeight * 0.72)
+              : constraints.maxWidth;
 
-            if (imageFile != null) {
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onPageTap,
-                child: Container(
-                  color: isDark ? Colors.black : const Color(0xFFFFFDF9),
-                  alignment: Alignment.center,
-                  child: Image.file(
-                    imageFile,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.medium,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => _buildFallback(pageNum, isDark),
-                  ),
+          return Center(
+            child: SizedBox(
+              width: pageContainerWidth,
+              height: usableHeight,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: PageView.builder(
+                  controller: _pageController,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: 604,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) {
+                    final pageNum = index + 1;
+                    final imageFile = QuranImageService.getPageImage(pageNum, riwaya: widget.riwaya);
+
+                    if (imageFile != null) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onPageTap,
+                        child: Container(
+                          color: isDark ? c.surface : const Color(0xFFFFFDF9),
+                          alignment: Alignment.center,
+                          child: buildPageImage(
+                            imageFile,
+                            fit: BoxFit.contain,
+                            pageNum: pageNum,
+                          ),
+                        ),
+                      );
+                    }
+
+                    return _buildFallback(pageNum, isDark);
+                  },
                 ),
-              );
-            }
-
-            return _buildFallback(pageNum, isDark);
-          },
-        ),
+              ),
+            ),
+          );
+        },
       );
     }
 
