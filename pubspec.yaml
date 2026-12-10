@@ -25,6 +25,7 @@ dependencies:
   shared_preferences: ^2.2.0
   super_sliver_list: ^0.4.1
   archive: ^4.0.0
+  flutter_svg: ^2.0.10+1
   just_audio: ^0.10.6
   just_audio_media_kit: ^2.1.0
   media_kit_libs_windows_video: ^1.0.11

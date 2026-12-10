@@ -14,6 +14,7 @@ import 'widgets/mic_bar.dart';
 import '../mushaf/mushaf_view.dart';
 import '../mushaf/external_mushaf_view.dart';
 import '../mushaf/quran_image_service.dart';
+import '../mushaf/warsh_svg_service.dart';
 import '../verse_list/verse_list_view.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
@@ -1250,9 +1251,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   Future<void> _switchToWarsh() async {
-    await QuranImageService.initPaths();
-    QuranImageService.scanFolders();
-    if (QuranImageService.hasExternalImages(riwaya: QuranRiwaya.warsh)) {
+    if (await WarshSvgService.instance.checkReady()) {
       AppState.instance.setRiwaya('warsh');
       if (mounted) {
         setState(() {
@@ -1268,9 +1267,12 @@ class _TrackingScreenState extends State<TrackingScreen>
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('تحميل مصحف ورش', style: TextStyle(fontFamily: 'cairo')),
+          title: const Text(
+            'تحميل المصحف الذكي لورش',
+            style: TextStyle(fontFamily: 'cairo'),
+          ),
           content: const Text(
-            'لم يتم تحميل صفحات مصحف ورش بعد. هل تريد تحميلها الآن؟',
+            'لم يتم تحميل المصحف الذكي برواية ورش بعد. هل تريد تحميله الآن؟',
             style: TextStyle(fontFamily: 'cairo'),
           ),
           actions: [
@@ -1293,22 +1295,26 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   Future<void> _downloadWarshPack() async {
+    AppState.instance.setRiwaya('warsh');
+    if (mounted) {
+      setState(() {
+        _riwaya = QuranRiwaya.warsh;
+      });
+    }
     try {
-      const launchChannel = MethodChannel('com.recitequran.app/launch_params');
-      final ok = await launchChannel.invokeMethod<bool>('downloadPack', {'packId': 'wi'});
-      if (ok == true) {
-        await QuranImageService.initPaths();
-        QuranImageService.scanFolders();
-        if (QuranImageService.hasExternalImages(riwaya: QuranRiwaya.warsh)) {
-          AppState.instance.setRiwaya('warsh');
-          if (mounted) {
-            setState(() {
-              _riwaya = QuranRiwaya.warsh;
-            });
-          }
-        }
+      await WarshSvgService.instance.downloadAndInstall();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذّر تحميل المصحف الذكي لورش. يرجى التحقق من الاتصال والمحاولة مجدداً.',
+              style: TextStyle(fontFamily: 'cairo'),
+            ),
+          ),
+        );
       }
-    } catch (_) {}
+    }
   }
 
   Widget _buildVerseContent(ThemeColors c, AppState app) {
