@@ -1414,7 +1414,7 @@ class _MushafViewState extends State<MushafView>
             final double usableHeight = math.max(
                 0.0, constraints.maxHeight - topPadding - bottomPadding);
             final bool isWideScreen = constraints.maxWidth > 650;
-            final double landscapePageHeight = constraints.maxWidth * 1.414;
+            final double landscapePageHeight = constraints.maxWidth * 1.60;
             const double separatorHeight = 6.0;
             final double itemExtent = landscapePageHeight + separatorHeight;
             _landscapeItemExtent = itemExtent;

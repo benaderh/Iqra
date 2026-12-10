@@ -429,20 +429,56 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
       );
     }
 
-    Widget pageBody = AspectRatio(
-      aspectRatio: aspect,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final size = Size(constraints.maxWidth, constraints.maxHeight);
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (details) => _handleTap(details.localPosition, size),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                svgWidget,
-                if (geom != null)
-                  ListenableBuilder(
+    final pageContent = _buildSvgStack(svgWidget, geom);
+
+    if (isLandscape) {
+      return SafeArea(
+        top: false,
+        bottom: false,
+        left: true,
+        right: true,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: AspectRatio(
+            aspectRatio: aspect,
+            child: pageContent,
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: true,
+      bottom: true,
+      left: true,
+      right: true,
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: viewBox.width,
+            height: viewBox.height,
+            child: pageContent,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSvgStack(Widget svgWidget, WarshPageGeometry? geom) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (details) => _handleTap(details.localPosition, size),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              svgWidget,
+              if (geom != null)
+                SizedBox.expand(
+                  child: ListenableBuilder(
                     listenable: Listenable.merge([
                       widget.controller,
                       widget.controller.activeAyah,
@@ -456,36 +492,29 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
                       final isBlurEffective =
                           AppState.instance.isBlurMode &&
                           !AppState.instance.isListenMode;
-                      return CustomPaint(
-                        painter: _WarshPolygonPainter(
-                          geometry: geom,
-                          activeSurah: activeSurah,
-                          activeAyah: activeAyah,
-                          isDark: widget.isDark,
-                          isBlurEffective: isBlurEffective,
-                          pageBgColor: widget.pageBgColor,
-                          revision: _paintRevision,
-                          hasError: _hasAyahError,
-                          isCompleted: _isAyahCompleted,
+                      return SizedBox.expand(
+                        child: CustomPaint(
+                          painter: _WarshPolygonPainter(
+                            geometry: geom,
+                            activeSurah: activeSurah,
+                            activeAyah: activeAyah,
+                            isDark: widget.isDark,
+                            isBlurEffective: isBlurEffective,
+                            pageBgColor: widget.pageBgColor,
+                            revision: _paintRevision,
+                            hasError: _hasAyahError,
+                            isCompleted: _isAyahCompleted,
+                          ),
                         ),
                       );
                     },
                   ),
-              ],
-            ),
-          );
-        },
-      ),
+                ),
+            ],
+          ),
+        );
+      },
     );
-
-    if (isLandscape) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Center(child: pageBody),
-      );
-    }
-
-    return Center(child: pageBody);
   }
 }
 
