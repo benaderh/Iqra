@@ -1,0 +1,56 @@
+name: Build Warsh QVP Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_release:
+        description: "Upload pages_warsh.tar.xz to packs-v1 release if built"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build-warsh-qvp:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Clone quran-engine and quran-svg
+        run: |
+          git clone --depth 1 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine
+          git clone --depth 1 https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
+
+      - name: Inspect quran-engine workspace and warsh-kfqc layout
+        run: |
+          echo "=== quran-engine root ==="
+          ls -la /tmp/quran-engine
+          echo "=== quran-engine Cargo.toml ==="
+          cat /tmp/quran-engine/Cargo.toml
+          echo "=== quran-engine crates/tools ==="
+          find /tmp/quran-engine -maxdepth 3 -name "Cargo.toml" -o -name "main.rs"
+          echo "=== quran-svg warsh directories ==="
+          find /tmp/quran-svg -maxdepth 4 -iname "*warsh*"
+
+      - name: Try building QVP compiler and compiling warsh-kfqc
+        id: compile_qvp
+        continue-on-error: true
+        run: |
+          cd /tmp/quran-engine
+          cargo metadata --no-deps --format-version 1 | python3 -c '
+          import json, sys
+          m = json.load(sys.stdin)
+          for p in m["packages"]:
+              bins = [t["name"] for t in p["targets"] if "bin" in t["kind"]]
+              if bins:
+                  print(p["name"], "-> bins:", bins)
+          '
+          # Show help of any compiler/cli binaries if present
+          for bin_name in qvp-cli qvp-compile qvp-compiler qvp_cli qvp; do
+            if cargo run --release --bin "$bin_name" -- --help 2>/dev/null; then
+              echo "FOUND BIN: $bin_name"
+            fi
+          done
