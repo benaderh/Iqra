@@ -1,37 +1,49 @@
-name: Build Warsh QVP Pack
+name: Build Warsh SVG Pack
 
 on:
   workflow_dispatch:
     inputs:
       upload_to_release:
-        description: "Upload pages_warsh.tar.xz to packs-v1 release if built"
+        description: "Upload pages_warsh_svg.tar.xz to packs-v1 release"
         required: false
-        default: false
+        default: true
         type: boolean
 
 jobs:
-  build-warsh-qvp:
+  build-warsh-svg:
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - name: Clone quran-engine and quran-svg
+      - name: Clone quran-svg warsh/kfqc (sparse)
         run: |
-          git clone --depth 1 --branch v0.8.0 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine || git clone --depth 1 https://github.com/quran-ws/quran-engine.git /tmp/quran-engine
-          git clone --depth 1 https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/quran-ws/quran-svg.git /tmp/quran-svg
+          cd /tmp/quran-svg
+          git sparse-checkout set mushafs/warsh/kfqc
 
-      - name: Inspect quran-svg hafs vs warsh and quran-svg scripts
+      - name: Package 604 vector SVG + JSON pages
         run: |
-          echo "=== quran-svg README ==="
-          cat /tmp/quran-svg/README.md
-          echo "=== quran-svg scripts & tools ==="
-          ls -la /tmp/quran-svg/scripts /tmp/quran-svg/tools
-          echo "=== quran-svg hafs tree ==="
-          find /tmp/quran-svg/mushafs/hafs -maxdepth 3
-          echo "=== warsh non-3digit svg filenames ==="
-          ls /tmp/quran-svg/mushafs/warsh/kfqc/svg | grep -vE '^[0-9]{3}\.svg$' | head -n 30
-          echo "=== warsh svg/002.svg head ==="
-          head -n 30 /tmp/quran-svg/mushafs/warsh/kfqc/svg/002.svg
-          echo "=== warsh json/002.json head ==="
-          head -n 30 /tmp/quran-svg/mushafs/warsh/kfqc/json/002.json
+          mkdir -p /tmp/warsh_svg_pack/svg /tmp/warsh_svg_pack/json
+          SRC=/tmp/quran-svg/mushafs/warsh/kfqc
+          for i in $(seq -w 1 604); do
+            cp "$SRC/svg/${i}.svg" "/tmp/warsh_svg_pack/svg/${i}.svg"
+            cp "$SRC/json/${i}.json" "/tmp/warsh_svg_pack/json/${i}.json"
+          done
+          echo "SVG count: $(ls /tmp/warsh_svg_pack/svg | wc -l)"
+          echo "JSON count: $(ls /tmp/warsh_svg_pack/json | wc -l)"
+          echo "=== Sample 002.json ==="
+          cat /tmp/warsh_svg_pack/json/002.json | head -c 800
+          echo ""
+          echo "=== Check talqin-stream-warsh URLs ==="
+          curl -sIL https://huggingface.co/talqin/talqin-stream-warsh/resolve/main/model.int8.onnx | grep -iE "HTTP/|content-length|location" | head -n 6 || true
+          curl -sIL https://huggingface.co/talqin/talqin-stream-warsh/resolve/main/tokens.txt | grep -iE "HTTP/|content-length|location" | head -n 6 || true
+          tar -cJf /tmp/pages_warsh_svg.tar.xz -C /tmp/warsh_svg_pack .
+          ls -lh /tmp/pages_warsh_svg.tar.xz
+
+      - name: Upload pages_warsh_svg.tar.xz to packs-v1 release
+        if: ${{ inputs.upload_to_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload packs-v1 /tmp/pages_warsh_svg.tar.xz --clobber
