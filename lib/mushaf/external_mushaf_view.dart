@@ -547,35 +547,24 @@ class _WarshPolygonPainter extends CustomPainter {
 
       if (!isActive && !err && !done && !shouldHide) continue;
 
-      final path = Path();
-      for (int i = 0; i < ayah.points.length; i++) {
-        final pt = ayah.points[i];
-        final x = (pt.dx - vb.left) * scaleX;
-        final y = (pt.dy - vb.top) * scaleY;
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      path.close();
+      final rects = _polygonToLineRects(ayah.points, vb, scaleX, scaleY);
+      if (rects.isEmpty) continue;
 
       if (shouldHide) {
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = pageBgColor.withValues(alpha: 0.97)
-            ..style = PaintingStyle.fill,
-        );
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = isDark
-                ? const Color(0x3394A3B8)
-                : const Color(0x3364748B)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.8,
-        );
+        final fillPaint = Paint()
+          ..color = pageBgColor.withValues(alpha: 0.97)
+          ..style = PaintingStyle.fill;
+        final borderPaint = Paint()
+          ..color = isDark
+              ? const Color(0x3394A3B8)
+              : const Color(0x3364748B)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8;
+        for (final r in rects) {
+          final rr = RRect.fromRectAndRadius(r, const Radius.circular(3.0));
+          canvas.drawRRect(rr, fillPaint);
+          canvas.drawRRect(rr, borderPaint);
+        }
         continue;
       }
 
@@ -594,25 +583,98 @@ class _WarshPolygonPainter extends CustomPainter {
             : const Color(0x2210B981);
       }
 
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = fillColor
-          ..style = PaintingStyle.fill,
-      );
-
-      if (isActive) {
-        canvas.drawPath(
-          path,
-          Paint()
+      final fillPaint = Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill;
+      final strokePaint = isActive
+          ? (Paint()
             ..color = isDark
                 ? const Color(0x9938BDF8)
                 : const Color(0x772563EB)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4,
-        );
+            ..strokeWidth = 1.2)
+          : null;
+
+      for (final r in rects) {
+        final rr = RRect.fromRectAndRadius(r, const Radius.circular(3.0));
+        canvas.drawRRect(rr, fillPaint);
+        if (strokePaint != null) {
+          canvas.drawRRect(rr, strokePaint);
+        }
       }
     }
+  }
+
+  static List<Rect> _polygonToLineRects(
+    List<Offset> points,
+    Rect vb,
+    double scaleX,
+    double scaleY,
+  ) {
+    if (points.length < 3) return const [];
+
+    final ys = points.map((p) => p.dy).toList()..sort();
+    final uniqueYs = <double>[];
+    for (final y in ys) {
+      if (uniqueYs.isEmpty || (y - uniqueYs.last).abs() > 1.5) {
+        uniqueYs.add(y);
+      }
+    }
+
+    final rects = <Rect>[];
+    for (int k = 0; k < uniqueYs.length - 1; k++) {
+      final yTop = uniqueYs[k];
+      final yBot = uniqueYs[k + 1];
+      if (yBot - yTop <= 2.0) continue;
+      final yMid = (yTop + yBot) * 0.5;
+
+      final xs = <double>[];
+      for (int i = 0; i < points.length; i++) {
+        final p1 = points[i];
+        final p2 = points[(i + 1) % points.length];
+        if ((p1.dy <= yMid && p2.dy > yMid) ||
+            (p2.dy <= yMid && p1.dy > yMid)) {
+          final xInt =
+              p1.dx + (yMid - p1.dy) * (p2.dx - p1.dx) / (p2.dy - p1.dy);
+          xs.add(xInt);
+        }
+      }
+      xs.sort();
+      for (int m = 0; m + 1 < xs.length; m += 2) {
+        final xLeft = xs[m];
+        final xRight = xs[m + 1];
+        if (xRight - xLeft > 1.0) {
+          rects.add(Rect.fromLTRB(
+            (xLeft - vb.left) * scaleX,
+            (yTop - vb.top) * scaleY,
+            (xRight - vb.left) * scaleX,
+            (yBot - vb.top) * scaleY,
+          ));
+        }
+      }
+    }
+
+    if (rects.isNotEmpty) return rects;
+
+    double minX = points.first.dx;
+    double maxX = points.first.dx;
+    double minY = points.first.dy;
+    double maxY = points.first.dy;
+    for (final p in points) {
+      if (p.dx < minX) minX = p.dx;
+      if (p.dx > maxX) maxX = p.dx;
+      if (p.dy < minY) minY = p.dy;
+      if (p.dy > maxY) maxY = p.dy;
+    }
+    return [
+      Rect.fromLTRB(
+        (minX - vb.left) * scaleX,
+        (minY - vb.top) * scaleY,
+        (maxX - vb.left) * scaleX,
+        (maxY - vb.top) * scaleY,
+      ),
+    ];
+  }
   }
 
   @override
