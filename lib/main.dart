@@ -39,7 +39,7 @@ import 'core/app_audio_processor.dart';
 import 'core/platform_utils.dart';
 import 'core/asr_model_manager.dart';
 import 'mushaf/quran_image_service.dart';
-import 'mushaf/warsh_mushaf_service.dart';
+import 'mushaf/warsh_svg_service.dart';
 import 'mushaf/web/mushaf_web_storage.dart'
     if (dart.library.js_interop) 'mushaf/web/mushaf_web_storage_web.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1154,8 +1154,8 @@ class _OrchestratorState extends State<_Orchestrator>
               selectedSurah = maglis.remoteSurah;
               selectedAyah = maglis.remoteAyah;
             } else if (activeAyah == null ||
-                !(AppState.instance.isWarsh && WarshMushafService.instance.isReady
-                    ? WarshMushafService.instance.isAyahOnPageSync(
+                !(AppState.instance.isWarsh && WarshSvgService.instance.isReady
+                    ? WarshSvgService.instance.isAyahOnPageSync(
                         pageNumber: currentPage,
                         surah: selectedSurah,
                         ayah: activeAyah,
@@ -1166,8 +1166,8 @@ class _OrchestratorState extends State<_Orchestrator>
                         ayah: activeAyah,
                       ))) {
               final firstOnPage =
-                  (AppState.instance.isWarsh && WarshMushafService.instance.isReady)
-                      ? WarshMushafService.instance.getFirstAyahOnPageSync(currentPage)
+                  (AppState.instance.isWarsh && WarshSvgService.instance.isReady)
+                      ? WarshSvgService.instance.getFirstAyahOnPageSync(currentPage)
                       : MushafProvider.instance.getFirstAyahOnPage(currentPage);
               if (firstOnPage != null) {
                 selectedSurah = firstOnPage.$1;
