@@ -62,12 +62,19 @@ flutter:
     - assets/icon/app_icon.png
     - assets/pages.tar.xz
     - assets/audio_timings/husary/
+    - assets/warsh/
 
 
   fonts:
     - family: HafsSmart
       fonts:
         - asset: assets/fonts/HafsSmart_08.ttf
+    - family: SurahNames
+      fonts:
+        - asset: assets/warsh/surah_names.ttf
+    - family: QCF2BSML
+      fonts:
+        - asset: assets/warsh/QCF2BSML.ttf
     - family: cairo
       fonts:
         - asset: assets/fonts/Cairo-Regular.ttf

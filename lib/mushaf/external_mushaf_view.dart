@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -6,10 +6,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import 'quran_image_service.dart';
-import 'warsh_svg_service.dart';
+import 'warsh_mushaf_service.dart';
 
-/// Full-screen vector SVG reader for the Warsh ('warsh-kfqc') Mushaf with
-/// direct on-page ayah polygon highlighting and tap inspection (no top box).
+/// Full-screen word-by-word Warsh Mushaf reader using KFGQPC Warsh V2 fonts,
+/// per-word tap selection, live recitation highlighting, and Hide Words mode.
 class ExternalMushafView extends StatefulWidget {
   final HighlightingController controller;
   final bool isRecording;
@@ -44,15 +44,22 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
     super.initState();
     final initial = AppState.instance.currentMushafPage.value.clamp(
       1,
-      WarshSvgService.totalPages,
+      WarshMushafService.totalPages,
     );
     _currentPage = initial;
     _pageController = PageController(initialPage: initial - 1);
 
-    WarshSvgService.instance.checkReady();
+    _ensureWarshReady();
     widget.controller.addListener(_onControllerChanged);
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     AppState.instance.currentMushafPage.addListener(_onExternalPageChanged);
+  }
+
+  Future<void> _ensureWarshReady() async {
+    final ready = await WarshMushafService.instance.checkReady();
+    if (!ready) {
+      await WarshMushafService.instance.installFromBundledAsset();
+    }
   }
 
   @override
@@ -95,7 +102,7 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
     _lastFollowedSurah = surah;
     _lastFollowedAyah = ayah;
 
-    final targetPage = await WarshSvgService.instance.getPageForAyah(
+    final targetPage = await WarshMushafService.instance.getPageForAyah(
       surah,
       ayah,
     );
@@ -106,7 +113,7 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
   void _onExternalPageChanged() {
     final target = AppState.instance.currentMushafPage.value.clamp(
       1,
-      WarshSvgService.totalPages,
+      WarshMushafService.totalPages,
     );
     if (target != _currentPage && _pageController.hasClients) {
       _jumpToPage(target);
@@ -134,10 +141,14 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
     final bgColor = isDark ? Colors.black : const Color(0xFFFFFBF2);
 
     return ValueListenableBuilder<bool>(
-      valueListenable: WarshSvgService.instance.isReadyNotifier,
+      valueListenable: WarshMushafService.instance.isReadyNotifier,
       builder: (context, ready, _) {
         if (!ready) {
-          return _buildNotDownloadedView(context, isDark, bgColor);
+          return Container(
+            color: bgColor,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(color: Color(0xFF0D9488)),
+          );
         }
 
         return Container(
@@ -146,7 +157,7 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
             textDirection: TextDirection.rtl,
             child: PageView.builder(
               controller: _pageController,
-              itemCount: WarshSvgService.totalPages,
+              itemCount: WarshMushafService.totalPages,
               onPageChanged: (index) {
                 final page = index + 1;
                 _currentPage = page;
@@ -157,7 +168,7 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
               },
               itemBuilder: (context, index) {
                 final pageNum = index + 1;
-                return _WarshVectorPage(
+                return _WarshWordPage(
                   pageNumber: pageNum,
                   controller: widget.controller,
                   isDark: isDark,
@@ -172,104 +183,9 @@ class _ExternalMushafViewState extends State<ExternalMushafView> {
       },
     );
   }
-
-  Widget _buildNotDownloadedView(
-    BuildContext context,
-    bool isDark,
-    Color bgColor,
-  ) {
-    final textColor = isDark ? Colors.white : const Color(0xFF1E293B);
-    return Container(
-      color: bgColor,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: ValueListenableBuilder<double?>(
-        valueListenable: WarshSvgService.instance.downloadProgressNotifier,
-        builder: (context, progress, _) {
-          if (progress != null) {
-            final isExtracting = progress < 0;
-            final pct = isExtracting ? null : (progress * 100).round();
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: CircularProgressIndicator(
-                    value: isExtracting ? null : progress,
-                    strokeWidth: 3.5,
-                    color: const Color(0xFF0D9488),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  isExtracting
-                      ? 'جاري تجهيز صفحات مصحف ورش...'
-                      : 'جاري تحميل المصحف الذكي لورش... $pct%',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'cairo',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
-                ),
-              ],
-            );
-          }
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.menu_book_rounded,
-                size: 56,
-                color: textColor.withValues(alpha: 0.7),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'المصحف الذكي برواية ورش غير محمّل بعد',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'cairo',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (widget.onRequestDownloadWarsh != null)
-                ElevatedButton.icon(
-                  onPressed: () => widget.onRequestDownloadWarsh!(),
-                  icon: const Icon(Icons.download_rounded),
-                  label: const Text(
-                    'تحميل المصحف الذكي لورش',
-                    style: TextStyle(
-                      fontFamily: 'cairo',
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
 }
 
-class _WarshVectorPage extends StatefulWidget {
+class _WarshWordPage extends StatefulWidget {
   final int pageNumber;
   final HighlightingController controller;
   final bool isDark;
@@ -277,7 +193,7 @@ class _WarshVectorPage extends StatefulWidget {
   final Color pageBgColor;
   final VoidCallback? onPageTap;
 
-  const _WarshVectorPage({
+  const _WarshWordPage({
     required this.pageNumber,
     required this.controller,
     required this.isDark,
@@ -287,28 +203,21 @@ class _WarshVectorPage extends StatefulWidget {
   });
 
   @override
-  State<_WarshVectorPage> createState() => _WarshVectorPageState();
+  State<_WarshWordPage> createState() => _WarshWordPageState();
 }
 
-class _WarshVectorPageState extends State<_WarshVectorPage> {
-  static const List<double> _darkInvertMatrix = <double>[
-    -1, 0, 0, 0, 255, //
-    0, -1, 0, 0, 255, //
-    0, 0, -1, 0, 255, //
-    0, 0, 0, 1, 0, //
-  ];
-
-  WarshPageGeometry? _geometry;
+class _WarshWordPageState extends State<_WarshWordPage> {
+  WarshPageData? _pageData;
   late Listenable _repaintListenable;
 
   @override
   void initState() {
     super.initState();
-    _repaintListenable = _buildRepaintListenable();
-    _loadGeometry();
+    _repaintListenable = _buildListenable();
+    _loadPage();
   }
 
-  Listenable _buildRepaintListenable() => Listenable.merge([
+  Listenable _buildListenable() => Listenable.merge([
     widget.controller,
     widget.controller.activeAyah,
     AppState.instance.blurModeNotifier,
@@ -316,371 +225,346 @@ class _WarshVectorPageState extends State<_WarshVectorPage> {
   ]);
 
   @override
-  void didUpdateWidget(covariant _WarshVectorPage oldWidget) {
+  void didUpdateWidget(covariant _WarshWordPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      _repaintListenable = _buildRepaintListenable();
+      _repaintListenable = _buildListenable();
     }
     if (oldWidget.pageNumber != widget.pageNumber) {
-      _geometry = null;
-      _loadGeometry();
+      _pageData = null;
+      _loadPage();
     }
   }
 
-  Future<void> _loadGeometry() async {
-    final geom = await WarshSvgService.instance.loadPageGeometry(
-      widget.pageNumber,
-    );
+  Future<void> _loadPage() async {
+    final data = await WarshMushafService.instance.loadPage(widget.pageNumber);
     if (mounted) {
       setState(() {
-        _geometry = geom;
+        _pageData = data;
       });
     }
   }
 
-  bool _hasAyahError(int surah, int ayah) {
-    for (int w = 0; w < 64; w++) {
-      if (widget.controller.isWordRed(ayah, w, surah: surah) ||
-          widget.controller.isWordYellow(ayah, w, surah: surah)) {
-        return true;
-      }
-      final errs = widget.controller.getWordErrors(ayah, w, surah: surah);
-      if (errs != null && errs.isNotEmpty) {
-        return true;
-      }
-    }
-    return false;
+  void _onWordTap(WarshWordToken token) {
+    QuranInteractionService.handleWordTap(
+      context: context,
+      surah: token.surah,
+      ayah: token.ayah,
+      wordIndex: token.wordIndex0,
+      wordText: token.text,
+      controller: widget.controller,
+      isRecording: widget.isRecording,
+      onAyahTap: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
-  bool _isAyahCompleted(int surah, int ayah) {
-    return widget.controller.getWordStatus(ayah, 0, surah: surah) == 1;
-  }
-
-  void _handleTap(Offset localPos, Size renderSize) {
-    final geom = _geometry;
-    if (geom == null || renderSize.width <= 0 || renderSize.height <= 0) {
-      widget.onPageTap?.call();
-      return;
-    }
-
-    final vb = geom.viewBox;
-    final svgX = vb.left + (localPos.dx / renderSize.width) * vb.width;
-    final svgY = vb.top + (localPos.dy / renderSize.height) * vb.height;
-    final tapPoint = Offset(svgX, svgY);
-
-    for (final ayah in geom.ayahs) {
-      if (_pointInPolygon(tapPoint, ayah.points)) {
-        int errorWordIdx = 0;
-        for (int w = 0; w < 64; w++) {
-          if (widget.controller.isWordRed(ayah.ayah, w, surah: ayah.surah) ||
-              widget.controller.isWordYellow(ayah.ayah, w, surah: ayah.surah)) {
-            errorWordIdx = w;
-            break;
-          }
-        }
-
-        QuranInteractionService.handleWordTap(
-          context: context,
-          surah: ayah.surah,
-          ayah: ayah.ayah,
-          wordIndex: errorWordIdx,
-          wordText: '',
-          controller: widget.controller,
-          isRecording: widget.isRecording,
-          onAyahTap: () {
-            if (mounted) {
-              setState(() {});
-            }
-          },
-        );
-        return;
+  double _computeFittingFontSize(
+    List<WarshVisualLine> lines,
+    double maxWidth,
+  ) {
+    // Start from a generous body size proportional to line width and shrink only
+    // if any line's words would overflow horizontally.
+    double size = (maxWidth / 15.2).clamp(16.0, 44.0);
+    for (int iter = 0; iter < 4; iter++) {
+      double maxLineWidth = 0;
+      for (final line in lines) {
+        if (line.type != WarshLineType.ayah || line.tokens.isEmpty) continue;
+        final joined = line.tokens.map((t) => t.text).join(' ');
+        final tp = TextPainter(
+          text: TextSpan(
+            text: joined,
+            style: TextStyle(
+              fontFamily: WarshMushafService.warshFontFamily,
+              fontSize: size,
+              letterSpacing: -0.2,
+            ),
+          ),
+          textDirection: TextDirection.rtl,
+          maxLines: 1,
+        )..layout();
+        if (tp.width > maxLineWidth) maxLineWidth = tp.width;
       }
+      final allowed = maxWidth - 10.0;
+      if (maxLineWidth <= allowed || maxLineWidth <= 0) break;
+      size = size * (allowed / maxLineWidth) * 0.96;
     }
-    widget.onPageTap?.call();
-  }
-
-  static bool _pointInPolygon(Offset p, List<Offset> poly) {
-    bool inside = false;
-    for (int i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      final xi = poly[i].dx;
-      final yi = poly[i].dy;
-      final xj = poly[j].dx;
-      final yj = poly[j].dy;
-      final intersect = ((yi > p.dy) != (yj > p.dy)) &&
-          (p.dx < (xj - xi) * (p.dy - yi) / ((yj - yi) == 0 ? 1e-9 : (yj - yi)) + xi);
-      if (intersect) inside = !inside;
-    }
-    return inside;
+    return size.clamp(13.0, 44.0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final File? svgFile = WarshSvgService.instance.getSvgFile(widget.pageNumber);
-    if (svgFile == null) {
-      return const Center(child: CircularProgressIndicator());
+    final data = _pageData;
+    if (data == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF0D9488)),
+      );
     }
 
-    final geom = _geometry;
-    final viewBox =
-        geom?.viewBox ?? const Rect.fromLTWH(-53.8766, -213.6427, 345, 550);
-    final aspect = viewBox.width / (viewBox.height == 0 ? 1 : viewBox.height);
     final isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
-
-    Widget svgWidget = SvgPicture.file(
-      svgFile,
-      fit: BoxFit.contain,
-    );
-    if (widget.isDark) {
-      svgWidget = ColorFiltered(
-        colorFilter: const ColorFilter.matrix(_darkInvertMatrix),
-        child: svgWidget,
-      );
-    }
-
-    final pageContent = _buildSvgStack(svgWidget, geom);
-
-    if (isLandscape) {
-      return SafeArea(
-        top: true,
-        bottom: true,
-        left: true,
-        right: true,
-        child: SingleChildScrollView(
-          child: AspectRatio(
-            aspectRatio: aspect,
-            child: pageContent,
-          ),
-        ),
-      );
-    }
 
     return SafeArea(
       top: true,
       bottom: true,
       left: true,
       right: true,
-      child: SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: SizedBox(
-            width: viewBox.width,
-            height: viewBox.height,
-            child: pageContent,
-          ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => widget.onPageTap?.call(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final availWidth = math.max(100.0, constraints.maxWidth - 16.0);
+            final availHeight = math.max(100.0, constraints.maxHeight - 8.0);
+            final fontSize = _computeFittingFontSize(data.lines, availWidth);
+
+            return ListenableBuilder(
+              listenable: _repaintListenable,
+              builder: (context, _) {
+                final (activeSurah, activeAyah) =
+                    widget.controller.recitationCoordinate;
+                final isBlurEffective =
+                    AppState.instance.isBlurMode &&
+                    !AppState.instance.isListenMode;
+
+                final int? leadWordIdx = (activeAyah != null && activeAyah > 0)
+                    ? widget.controller.getLeadWordIndex(
+                        surah: activeSurah,
+                        ayah: activeAyah,
+                        totalWords: 999,
+                        isRecording: widget.isRecording,
+                      )
+                    : null;
+
+                final lineWidgets = data.lines.map((line) {
+                  return _buildLineWidget(
+                    line: line,
+                    availWidth: availWidth,
+                    fontSize: fontSize,
+                    activeSurah: activeSurah,
+                    activeAyah: activeAyah,
+                    leadWordIdx: leadWordIdx,
+                    isBlurEffective: isBlurEffective,
+                  );
+                }).toList();
+
+                if (isLandscape) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final w in lineWidgets) ...[
+                          w,
+                          const SizedBox(height: 6),
+                        ],
+                      ],
+                    ),
+                  );
+                }
+
+                // Portrait: distribute lines evenly across the full SafeArea height.
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: SizedBox(
+                    width: availWidth,
+                    height: availHeight,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: lineWidgets,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildSvgStack(Widget svgWidget, WarshPageGeometry? geom) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = Size(constraints.maxWidth, constraints.maxHeight);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (details) => _handleTap(details.localPosition, size),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              svgWidget,
-              if (geom != null)
-                SizedBox.expand(
-                  child: CustomPaint(
-                    painter: _WarshPolygonPainter(
-                      repaint: _repaintListenable,
-                      geometry: geom,
-                      controller: widget.controller,
-                      isDark: widget.isDark,
-                      pageBgColor: widget.pageBgColor,
-                      hasError: _hasAyahError,
-                      isCompleted: _isAyahCompleted,
-                    ),
-                  ),
+  Widget _buildLineWidget({
+    required WarshVisualLine line,
+    required double availWidth,
+    required double fontSize,
+    required int activeSurah,
+    required int? activeAyah,
+    required int? leadWordIdx,
+    required bool isBlurEffective,
+  }) {
+    final inkColor = widget.isDark ? Colors.white : const Color(0xFF1A1A1A);
+
+    if (line.type == WarshLineType.surahName) {
+      final frameHeight = (availWidth * (2000 / 16320)).clamp(32.0, 60.0);
+      final glyph = WarshMushafService.instance.getSurahGlyph(line.surah);
+      return SizedBox(
+        height: frameHeight,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SvgPicture.asset(
+              'assets/warsh/surah_frame.svg',
+              width: availWidth,
+              height: frameHeight,
+              fit: BoxFit.fill,
+              colorFilter: widget.isDark
+                  ? const ColorFilter.mode(
+                      Color(0xFFD4AF37),
+                      BlendMode.srcIn,
+                    )
+                  : null,
+            ),
+            if (glyph != null && glyph.isNotEmpty)
+              Text(
+                glyph,
+                style: TextStyle(
+                  fontFamily: WarshMushafService.surahNamesFontFamily,
+                  fontSize: frameHeight * 0.62,
+                  color: inkColor,
+                  height: 1.0,
                 ),
-            ],
+              )
+            else
+              Text(
+                line.nameAr ?? '',
+                style: TextStyle(
+                  fontFamily: WarshMushafService.warshFontFamily,
+                  fontSize: frameHeight * 0.45,
+                  color: inkColor,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (line.type == WarshLineType.basmallah) {
+      return Center(
+        child: Text(
+          'بِسْمِ اِ۬للَّهِ اِ۬لرَّحْمَٰنِ اِ۬لرَّحِيمِ',
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            fontFamily: WarshMushafService.warshFontFamily,
+            fontSize: fontSize * 0.92,
+            color: inkColor,
+            height: 1.25,
           ),
-        );
-      },
-    );
-  }
-}
+        ),
+      );
+    }
 
-class _WarshPolygonPainter extends CustomPainter {
-  final WarshPageGeometry geometry;
-  final HighlightingController controller;
-  final bool isDark;
-  final Color pageBgColor;
-  final bool Function(int surah, int ayah) hasError;
-  final bool Function(int surah, int ayah) isCompleted;
-
-  _WarshPolygonPainter({
-    required Listenable repaint,
-    required this.geometry,
-    required this.controller,
-    required this.isDark,
-    required this.pageBgColor,
-    required this.hasError,
-    required this.isCompleted,
-  }) : super(repaint: repaint);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final vb = geometry.viewBox;
-    if (vb.width <= 0 || vb.height <= 0) return;
-
-    final (activeSurah, activeAyah) = controller.recitationCoordinate;
-    final isBlurEffective =
-        AppState.instance.isBlurMode && !AppState.instance.isListenMode;
-
-    final scaleX = size.width / vb.width;
-    final scaleY = size.height / vb.height;
-
-    for (final ayah in geometry.ayahs) {
-      final isActive =
+    // Ayah line: render every word individually for word-level tap, highlight, and blur.
+    final wordWidgets = <Widget>[];
+    for (final token in line.tokens) {
+      final int state = token.isAyahEndMark
+          ? 0
+          : (widget.controller.getWordStatus(
+                  token.ayah,
+                  token.wordIndex0,
+                  surah: token.surah,
+                ) ??
+                0);
+      final bool isActiveAyah =
           activeAyah != null &&
-          ayah.surah == activeSurah &&
-          ayah.ayah == activeAyah;
-      final err = hasError(ayah.surah, ayah.ayah);
-      final done = !isActive && !err && isCompleted(ayah.surah, ayah.ayah);
-      final shouldHide = isBlurEffective && !isActive && !err && !done;
+          token.surah == activeSurah &&
+          token.ayah == activeAyah;
+      final bool isLead =
+          isActiveAyah &&
+          !token.isAyahEndMark &&
+          leadWordIdx == token.wordIndex0;
+      final bool shouldHide =
+          isBlurEffective && state == 0 && !token.isAyahEndMark;
 
-      if (!isActive && !err && !done && !shouldHide) continue;
-
-      final rects = _polygonToLineRects(ayah.points, vb, scaleX, scaleY);
-      if (rects.isEmpty) continue;
+      Color textColor = inkColor;
+      Color? bgHighlight;
 
       if (shouldHide) {
-        final fillPaint = Paint()
-          ..color = pageBgColor.withValues(alpha: 0.97)
-          ..style = PaintingStyle.fill;
-        final borderPaint = Paint()
-          ..color = isDark
-              ? const Color(0x3394A3B8)
-              : const Color(0x3364748B)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8;
-        for (final r in rects) {
-          final rr = RRect.fromRectAndRadius(r, const Radius.circular(3.0));
-          canvas.drawRRect(rr, fillPaint);
-          canvas.drawRRect(rr, borderPaint);
-        }
-        continue;
+        textColor = Colors.transparent;
+        bgHighlight = widget.isDark
+            ? const Color(0x2294A3B8)
+            : const Color(0x1864748B);
+      } else if (state == 3) {
+        textColor = widget.isDark
+            ? const Color(0xFFF87171)
+            : const Color(0xFFDC2626);
+        bgHighlight = const Color(0x2AEF4444);
+      } else if (state == 2) {
+        textColor = widget.isDark
+            ? const Color(0xFFFBBF24)
+            : const Color(0xFFD97706);
+        bgHighlight = const Color(0x2AF59E0B);
+      } else if (state == 1) {
+        textColor = widget.isDark
+            ? const Color(0xFF34D399)
+            : const Color(0xFF059669);
+        bgHighlight = const Color(0x1F10B981);
+      } else if (isLead) {
+        bgHighlight = widget.isDark
+            ? const Color(0x5538BDF8)
+            : const Color(0x402563EB);
+      } else if (isActiveAyah) {
+        bgHighlight = widget.isDark
+            ? const Color(0x2238BDF8)
+            : const Color(0x1A2563EB);
       }
 
-      final Color fillColor;
-      if (err) {
-        fillColor = isDark
-            ? const Color(0x4DEF4444)
-            : const Color(0x38EF4444);
-      } else if (isActive) {
-        fillColor = isDark
-            ? const Color(0x4538BDF8)
-            : const Color(0x332563EB);
-      } else {
-        fillColor = isDark
-            ? const Color(0x2834D399)
-            : const Color(0x2210B981);
-      }
-
-      final fillPaint = Paint()
-        ..color = fillColor
-        ..style = PaintingStyle.fill;
-      final strokePaint = isActive
-          ? (Paint()
-            ..color = isDark
-                ? const Color(0x9938BDF8)
-                : const Color(0x772563EB)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2)
-          : null;
-
-      for (final r in rects) {
-        final rr = RRect.fromRectAndRadius(r, const Radius.circular(3.0));
-        canvas.drawRRect(rr, fillPaint);
-        if (strokePaint != null) {
-          canvas.drawRRect(rr, strokePaint);
-        }
-      }
-    }
-  }
-
-  static List<Rect> _polygonToLineRects(
-    List<Offset> points,
-    Rect vb,
-    double scaleX,
-    double scaleY,
-  ) {
-    if (points.length < 3) return const [];
-
-    final ys = points.map((p) => p.dy).toList()..sort();
-    final uniqueYs = <double>[];
-    for (final y in ys) {
-      if (uniqueYs.isEmpty || (y - uniqueYs.last).abs() > 1.5) {
-        uniqueYs.add(y);
-      }
+      wordWidgets.add(
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _onWordTap(token),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1),
+            decoration: bgHighlight != null
+                ? BoxDecoration(
+                    color: bgHighlight,
+                    borderRadius: BorderRadius.circular(5),
+                  )
+                : null,
+            child: Text(
+              token.text,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                inherit: false,
+                fontFamily: WarshMushafService.warshFontFamily,
+                fontSize: token.isAyahEndMark ? fontSize * 0.85 : fontSize,
+                height: 1.25,
+                letterSpacing: -0.2,
+                color: token.isAyahEndMark
+                    ? (widget.isDark
+                          ? const Color(0xFFD4AF37)
+                          : const Color(0xFF92400E))
+                    : textColor,
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
-    final rects = <Rect>[];
-    for (int k = 0; k < uniqueYs.length - 1; k++) {
-      final yTop = uniqueYs[k];
-      final yBot = uniqueYs[k + 1];
-      if (yBot - yTop <= 2.0) continue;
-      final yMid = (yTop + yBot) * 0.5;
-
-      final xs = <double>[];
-      for (int i = 0; i < points.length; i++) {
-        final p1 = points[i];
-        final p2 = points[(i + 1) % points.length];
-        if ((p1.dy <= yMid && p2.dy > yMid) ||
-            (p2.dy <= yMid && p1.dy > yMid)) {
-          final xInt =
-              p1.dx + (yMid - p1.dy) * (p2.dx - p1.dx) / (p2.dy - p1.dy);
-          xs.add(xInt);
-        }
-      }
-      xs.sort();
-      for (int m = 0; m + 1 < xs.length; m += 2) {
-        final xLeft = xs[m];
-        final xRight = xs[m + 1];
-        if (xRight - xLeft > 1.0) {
-          rects.add(Rect.fromLTRB(
-            (xLeft - vb.left) * scaleX,
-            (yTop - vb.top) * scaleY,
-            (xRight - vb.left) * scaleX,
-            (yBot - vb.top) * scaleY,
-          ));
-        }
-      }
-    }
-
-    if (rects.isNotEmpty) return rects;
-
-    double minX = points.first.dx;
-    double maxX = points.first.dx;
-    double minY = points.first.dy;
-    double maxY = points.first.dy;
-    for (final p in points) {
-      if (p.dx < minX) minX = p.dx;
-      if (p.dx > maxX) maxX = p.dx;
-      if (p.dy < minY) minY = p.dy;
-      if (p.dy > maxY) maxY = p.dy;
-    }
-    return [
-      Rect.fromLTRB(
-        (minX - vb.left) * scaleX,
-        (minY - vb.top) * scaleY,
-        (maxX - vb.left) * scaleX,
-        (maxY - vb.top) * scaleY,
+    return SizedBox(
+      width: availWidth,
+      child: Row(
+        textDirection: TextDirection.rtl,
+        mainAxisAlignment: (line.centered || wordWidgets.length <= 2)
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.spaceBetween,
+        children: (line.centered || wordWidgets.length <= 2)
+            ? [
+                for (int i = 0; i < wordWidgets.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  wordWidgets[i],
+                ],
+              ]
+            : wordWidgets,
       ),
-    ];
-  }
-
-  @override
-  bool shouldRepaint(covariant _WarshPolygonPainter oldDelegate) {
-    return oldDelegate.geometry != geometry ||
-        oldDelegate.controller != controller ||
-        oldDelegate.isDark != isDark ||
-        oldDelegate.pageBgColor != pageBgColor;
+    );
   }
 }

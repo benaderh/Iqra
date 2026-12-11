@@ -14,7 +14,7 @@ import 'widgets/mic_bar.dart';
 import '../mushaf/mushaf_view.dart';
 import '../mushaf/external_mushaf_view.dart';
 import '../mushaf/quran_image_service.dart';
-import '../mushaf/warsh_svg_service.dart';
+import '../mushaf/warsh_mushaf_service.dart';
 import '../verse_list/verse_list_view.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
@@ -1251,7 +1251,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   Future<void> _switchToWarsh() async {
-    if (await WarshSvgService.instance.checkReady()) {
+    if (await WarshMushafService.instance.checkReady()) {
       AppState.instance.setRiwaya('warsh');
       if (mounted) {
         setState(() {
@@ -1302,7 +1302,7 @@ class _TrackingScreenState extends State<TrackingScreen>
       });
     }
     try {
-      await WarshSvgService.instance.downloadAndInstall();
+      await WarshMushafService.instance.installFromBundledAsset();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
